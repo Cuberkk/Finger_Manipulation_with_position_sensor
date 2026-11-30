@@ -13,7 +13,8 @@ import re
 import numpy as np
 
 
-_TASKS = {"R": "roll", "P": "pitch", "Y": "yaw", "G": "finger_gating"}
+_TASKS = {"Roll": "roll", "Pitch": "pitch", "Yaw": "yaw", "Gait": "finger_gating"}
+_TASK_CODES = {"roll": "R", "pitch": "P", "yaw": "Y", "finger_gating": "G"}
 _AXES = {"roll": "x", "pitch": "y", "yaw": "z", "finger_gating": "z"}
 
 
@@ -25,6 +26,20 @@ class TrialSpec:
     task: str
     repetition: int | None
     practice: bool
+
+    @property
+    def status(self) -> str:
+        return "Practice" if self.practice else "Formal"
+
+    @property
+    def task_name(self) -> str:
+        return next(name for name, task in _TASKS.items() if task == self.task)
+
+    @property
+    def lookup_fields(self) -> dict:
+        return {"Trial_Reference_Number": self.reference, "Status": self.status,
+                "Diameter": self.diameter_mm, "Task": self.task_name,
+                "Trial_Number": "NA" if self.practice else self.repetition}
 
     @property
     def axis(self) -> str:
@@ -42,7 +57,7 @@ class TrialSpec:
 
 
 def load_trials(path: str | Path) -> list[TrialSpec]:
-    """Read lookup order and distinguish practice rows from measured repetitions."""
+    """Read trial definitions; participant sets determine their execution order."""
     trials = []
     references = set()
     codes = set()
@@ -51,33 +66,77 @@ def load_trials(path: str | Path) -> list[TrialSpec]:
         if reader.fieldnames is None:
             raise ValueError("Trial lookup is empty.")
         reader.fieldnames = [name.strip() for name in reader.fieldnames]
-        if not {"Trial_Reference_Number", "Trial_Task"}.issubset(reader.fieldnames):
-            raise ValueError("Trial lookup needs Trial_Reference_Number and Trial_Task columns.")
+        required = {"Trial_Reference_Number", "Status", "Diameter", "Task", "Trial_Number"}
+        if not required.issubset(reader.fieldnames):
+            raise ValueError("Trial lookup needs columns: " + ", ".join(sorted(required)) + ".")
         for row_number, row in enumerate(reader, start=2):
             reference = (row.get("Trial_Reference_Number") or "").strip()
-            code = (row.get("Trial_Task") or "").strip().strip("'\"")
-            match = re.fullmatch(r"(\d+)([RPYG])(Practice|\d+)", code)
-            if match is None:
-                raise ValueError(f"Invalid trial code on row {row_number}: {code!r}")
-            diameter, task_code, suffix = match.groups()
-            practice = suffix == "Practice"
-            repetition = None if practice else int(suffix)
-            if repetition is not None and not 0 <= repetition < 5:
-                raise ValueError(f"Trial repetition must be 0 through 4 on row {row_number}.")
+            status = (row.get("Status") or "").strip()
+            diameter = (row.get("Diameter") or "").strip()
+            task_name = (row.get("Task") or "").strip()
+            number = (row.get("Trial_Number") or "").strip()
+            if status not in ("Practice", "Formal"):
+                raise ValueError(f"Status must be Practice or Formal on row {row_number}.")
+            if not diameter.isascii() or not diameter.isdecimal() or int(diameter) <= 0:
+                raise ValueError(f"Invalid diameter on row {row_number}: {diameter!r}")
+            if task_name not in _TASKS:
+                raise ValueError(f"Invalid task on row {row_number}: {task_name!r}")
+            practice = status == "Practice"
+            if (practice and number != "NA") or (not practice and
+                    (not number.isascii() or not number.isdecimal())):
+                raise ValueError(f"Trial_Number must be NA for Practice or a nonnegative integer for Formal on row {row_number}.")
+            repetition = None if practice else int(number)
+            task = _TASKS[task_name]
+            suffix = "Practice" if practice else str(repetition)
+            code = f"{int(diameter)}{_TASK_CODES[task]}{suffix}"
             reference_pattern = r"P\d+" if practice else r"\d+"
             if re.fullmatch(reference_pattern, reference) is None:
                 raise ValueError(f"Invalid trial reference on row {row_number}: {reference!r}")
             if reference in references or code in codes:
                 raise ValueError(f"Duplicate trial on row {row_number}: {reference!r}, {code!r}")
-            if int(diameter) <= 0:
-                raise ValueError(f"Invalid diameter on row {row_number}: {diameter!r}")
             references.add(reference)
             codes.add(code)
-            trials.append(TrialSpec(reference, code, int(diameter), _TASKS[task_code],
+            trials.append(TrialSpec(reference, code, int(diameter), task,
                                     repetition, practice))
     if not trials:
         raise ValueError("Trial lookup contains no trials.")
     return trials
+
+
+def trials_for_user(trials: list[TrialSpec], user: str, assignments: dict,
+                    task_sets: dict) -> list[TrialSpec]:
+    """Resolve references in assigned-set, object-block, and task-list order."""
+    if not isinstance(assignments, dict) or not assignments:
+        raise ValueError("User assignments must be a nonempty JSON object.")
+    if not isinstance(task_sets, dict) or not task_sets:
+        raise ValueError("Task sets must be a nonempty JSON object.")
+    if user not in assignments:
+        raise ValueError(f"No trial set is assigned to user ID {user!r}.")
+    sets = assignments[user]
+    if (not isinstance(sets, list) or not sets
+            or any(not isinstance(name, str) for name in sets)):
+        raise ValueError(f"User {user!r} needs a nonempty list of set names.")
+    lookup = {trial.reference: trial for trial in trials}
+    ordered = []
+    seen = set()
+    for name in sets:
+        blocks = task_sets.get(name)
+        if not isinstance(blocks, dict) or not blocks:
+            raise ValueError(f"Missing or empty task set: {name!r}.")
+        for diameter, block in blocks.items():
+            if not isinstance(block, dict) or not isinstance(block.get("tasks"), list) or not block["tasks"]:
+                raise ValueError(f"Set {name!r}, diameter {diameter!r} needs a nonempty tasks list.")
+            for reference in block["tasks"]:
+                if not isinstance(reference, str) or reference not in lookup:
+                    raise ValueError(f"Unknown trial reference in set {name!r}: {reference!r}.")
+                if reference in seen:
+                    raise ValueError(f"Duplicate trial reference for user {user!r}: {reference!r}.")
+                trial = lookup[reference]
+                if str(trial.diameter_mm) != diameter:
+                    raise ValueError(f"Trial {reference!r} does not match diameter {diameter!r} in set {name!r}.")
+                ordered.append(trial)
+                seen.add(reference)
+    return ordered
 
 
 def normalize_quaternion(quaternion) -> np.ndarray:
@@ -289,88 +348,11 @@ class RotationAxisTracker:
         return self.sample
 
 
-class RotationRangeCalibration:
-    """Measure both signed movement limits from one uninterrupted neutral start.
-
-    Extrema use the tracker's accumulated local task-axis angle, including
-    small increments whose rotation-axis direction is hidden. The smaller
-    positive/negative magnitude and optional configured cap become a symmetric
-    target; recorded extrema retain the full observed range. An interruption
-    permanently invalidates this attempt; create a new calibration to retry.
-    """
-
-    def __init__(self, target_cap_deg: float | None = None):
-        if target_cap_deg is not None:
-            message = "Target cap must be a finite, positive angle in degrees."
-            if isinstance(target_cap_deg, bool) or not isinstance(target_cap_deg, (int, float)):
-                raise ValueError(message)
-            try:
-                target_cap_deg = float(target_cap_deg)
-            except (ValueError, OverflowError) as exc:
-                raise ValueError(message) from exc
-            if not math.isfinite(target_cap_deg) or target_cap_deg <= 0:
-                raise ValueError(message)
-        self.target_cap_deg = target_cap_deg
-        self.positive_max_deg = 0.0
-        self.negative_max_deg = 0.0
-        self.continuous = True
-
-    @property
-    def target_deg(self) -> float:
-        measured_target = min(self.positive_max_deg, self.negative_max_deg)
-        return measured_target if self.target_cap_deg is None else min(measured_target, self.target_cap_deg)
-
-    def invalidate(self):
-        """Keep recorded limits while marking this attempt unusable."""
-        self.continuous = False
-
-    def update(self, sample: RotationAxisSample | None):
-        """Include a fresh tracked angle; an ignored duplicate contributes nothing."""
-        if sample is None or not self.continuous:
-            return
-        if not sample.continuous:
-            self.invalidate()
-            return
-        try:
-            angle = float(sample.accumulated_angle_deg)
-        except (ValueError, TypeError, OverflowError):
-            self.invalidate()
-            return
-        if not math.isfinite(angle):
-            self.invalidate()
-            return
-        self.positive_max_deg = max(self.positive_max_deg, angle)
-        self.negative_max_deg = max(self.negative_max_deg, -angle)
-
-    def result(self, neutral_deg) -> dict:
-        """Return usable limits once both sides extend beyond the neutral band."""
-        try:
-            neutral = float(neutral_deg)
-        except (ValueError, TypeError, OverflowError) as exc:
-            raise ValueError("Neutral band must be a finite nonnegative angle.") from exc
-        if not math.isfinite(neutral) or neutral < 0:
-            raise ValueError("Neutral band must be a finite nonnegative angle.")
-        if not self.continuous:
-            raise ValueError("Tracking interrupted during range calibration. Restart calibration.")
-        if self.target_cap_deg is not None and self.target_cap_deg <= neutral:
-            raise ValueError("Configured target cap must be greater than the neutral band.")
-        if (not math.isfinite(self.positive_max_deg) or not math.isfinite(self.negative_max_deg)
-                or min(self.positive_max_deg, self.negative_max_deg) <= neutral):
-            raise ValueError("Measure both positive and negative limits beyond the neutral band.")
-        result = {"positive_max_deg": self.positive_max_deg,
-                  "negative_max_deg": self.negative_max_deg,
-                  "target_deg": self.target_deg,
-                  "selection_rule": "min(positive_max_deg, negative_max_deg)"}
-        if self.target_cap_deg is not None:
-            result.update(target_cap_deg=self.target_cap_deg,
-                          selection_rule="min(positive_max_deg, negative_max_deg, target_cap_deg)")
-        return result
-
-
 class RotationCounter:
-    """Count neutral -> negative -> neutral -> positive -> neutral sequences.
+    """Count neutral -> positive -> neutral -> negative -> neutral sequences.
 
     Angles may be unwrapped sums of moving-object task-axis increments.
+    Positive and negative lie strictly outside the neutral band.
     Reaching or passing through a zone is enough; no hold is required.
     Adjacent fresh samples also register zones crossed between them, in their
     traversal order. Invalid samples, backwards timestamps, or gaps greater
@@ -383,24 +365,23 @@ class RotationCounter:
 
     _INSTRUCTIONS = {
         "seek_neutral": "Pass through neutral.",
-        "negative": "Reach the negative target.",
-        "neutral_after_negative": "Pass through neutral.",
-        "positive": "Reach the positive target.",
-        "neutral_after_positive": "Return to neutral to finish the cycle.",
+        "positive": "Rotate in the positive direction beyond the neutral band.",
+        "neutral_after_positive": "Pass through neutral.",
+        "negative": "Rotate in the negative direction beyond the neutral band.",
+        "neutral_after_negative": "Return to neutral to finish the cycle.",
         "complete": "All cycles complete.",
     }
 
-    def __init__(self, target_deg: float = 30, neutral_deg: float = 5,
+    def __init__(self, neutral_deg: float = 5,
                  target_cycles: int = 20, max_gap_sec: float = .5, *,
                  axial_error_threshold_deg: float = 30.0,
                  axial_error_max_exceedance_ratio: float = .20):
-        self.target_deg = float(target_deg)
         self.neutral_deg = float(neutral_deg)
         self.max_gap_sec = float(max_gap_sec)
         self.target_cycles = operator.index(target_cycles)
         if (not all(math.isfinite(value) for value in
-                    (self.target_deg, self.neutral_deg, self.max_gap_sec))
-                or not 0 <= self.neutral_deg < self.target_deg
+                    (self.neutral_deg, self.max_gap_sec))
+                or self.neutral_deg < 0
                 or self.max_gap_sec <= 0
                 or self.target_cycles <= 0):
             raise ValueError("Invalid rotation counter thresholds, timing, or cycle count.")
@@ -497,7 +478,7 @@ class RotationCounter:
             "exceeding_samples": self._cycle_exceeding_samples,
             "exceedance_ratio": ratio,
         })
-        self.phase = "complete" if self.complete else "negative"
+        self.phase = "complete" if self.complete else "positive"
         if self.complete:
             self._clear_cycle_quality()
         else:
@@ -515,16 +496,16 @@ class RotationCounter:
         """Return zones met along one continuous segment, in traversal order.
 
         Include an endpoint in a zone, even for a stationary sample. Each zone
-        occurs at most once on a monotonic segment, so passing a target before
-        the required neutral visit cannot satisfy a later target transition.
+        occurs at most once on a monotonic segment, so visiting a direction
+        before the required neutral cannot satisfy a later transition.
         """
         low, high = min(start, end), max(start, end)
         zones = []
-        if low <= -self.target_deg:
+        if low < -self.neutral_deg:
             zones.append("negative")
         if low <= self.neutral_deg and high >= -self.neutral_deg:
             zones.append("neutral")
-        if high >= self.target_deg:
+        if high > self.neutral_deg:
             zones.append("positive")
         return zones if end >= start else zones[::-1]
 
@@ -565,7 +546,7 @@ class RotationCounter:
             expected = self.phase if self.phase in ("negative", "positive") else "neutral"
             if zone != expected:
                 continue
-            if self.phase == "neutral_after_positive":
+            if self.phase == "neutral_after_negative":
                 completed = self._finish_cycle(time, elapsed)
                 if self.complete:
                     break
@@ -574,9 +555,9 @@ class RotationCounter:
                     self._begin_cycle(time, elapsed)
                     self._add_axial_error(axial_error_deg)
                 self.phase = {
-                    "seek_neutral": "negative",
-                    "negative": "neutral_after_negative",
-                    "neutral_after_negative": "positive",
+                    "seek_neutral": "positive",
                     "positive": "neutral_after_positive",
+                    "neutral_after_positive": "negative",
+                    "negative": "neutral_after_negative",
                 }[self.phase]
         return completed

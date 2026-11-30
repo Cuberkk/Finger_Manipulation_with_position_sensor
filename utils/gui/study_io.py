@@ -115,6 +115,7 @@ def unique_directory(parent, stem):
 def create_session(root, user, when):
     """Reuse a participant root so repeated runs share their trial archive."""
     identifier = validate_user(user)
+    identifier = re.sub(r"^user(?=\d+$)", "", identifier, flags=re.IGNORECASE)
     if identifier.isdigit():
         identifier = str(int(identifier)).zfill(3)
     path = Path(root) / f"User{identifier}"
@@ -127,17 +128,16 @@ _ATTEMPT_TIMESTAMP = re.compile(r"\d{8}_\d{4}(?:\d{2})?(?:_\d{6})?(?:_\d{2,})?")
 
 
 def trial_reference(trial):
-    """Return the local trial number within one size/task, or Practice."""
+    """Use the lookup's Trial_Number directly, or Practice for its NA value."""
     if trial.practice:
         return "Practice"
-    if type(trial.repetition) is not int or not 0 <= trial.repetition < 5:
-        raise ValueError("Measured trials require a repetition number from 0 to 4.")
-    return str(trial.repetition + 1)
+    if type(trial.repetition) is not int or trial.repetition < 0:
+        raise ValueError("Formal trials require a nonnegative integer Trial_Number.")
+    return str(trial.repetition)
 
 
 def _task_directory(session, trial):
-    folder = {"roll": "Roll", "pitch": "Pitch", "yaw": "Yaw", "finger_gating": "FingerGaiting"}[trial.task]
-    return Path(session) / f"{trial.diameter_mm}mm" / folder
+    return Path(session) / f"{trial.diameter_mm}mm" / trial.task_name
 
 
 def _attempt_stem(reference):
@@ -227,16 +227,6 @@ def create_trial_directory(session, user, trial, when):
             errors = _restore_archived(moved)
             detail = "; rollback incomplete; preserved archive paths: " + "; ".join(errors) if errors else ""
             raise OSError(f"Could not create the new trial directory{detail}") from exc
-
-
-def create_calibration_directory(session, user, trial, when):
-    """Reserve a rotation-range recording separate from measured trial data."""
-    validate_user(user)
-    parent = _task_directory(session, trial)
-    (parent / "Archive").mkdir(parents=True, exist_ok=True)
-    return unique_directory(
-        parent / "RotationCalibration", f"{when:%Y%m%d_%H%M%S_%f}",
-    )
 
 
 @dataclass(frozen=True)
@@ -509,7 +499,7 @@ class ROSBridge:
         self._force_release_last_arrival = None
         self.error = None
         self.demo_axis = "x"
-        self.demo_target = 30.0
+        self.demo_neutral_deg = 5.0
         self.demo_motion_start = None
         self.demo_alignment = np.eye(3)
         self.demo_baseline = np.array([0.0, 0.0, 0.0, 1.0])
@@ -899,7 +889,7 @@ class ROSBridge:
             return {"invalid": {f"{k[0]}_{k[1]}": v for k, v in self.invalid.items()},
                     "gaps": {f"{k[0]}_{k[1]}": v for k, v in self.gaps.items()}, "pose_drops": self.pose_drops}
 
-    def begin(self, writer, axis, target, alignment=None, baseline=None, expected_bias=None):
+    def begin(self, writer, axis, *, neutral_deg=5.0, alignment=None, baseline=None, expected_bias=None):
         """Begin recording, with demo poses expressed using the real trial frames.
 
         alignment maps object/mesh axes to sensor4 axes; baseline is the sensor4 xyzw
@@ -907,6 +897,9 @@ class ROSBridge:
         identity-frame demo behavior. expected_bias binds a live writer to the
         offsets captured in its startup files, checked under the callback lock.
         """
+        neutral_deg = float(neutral_deg)
+        if not math.isfinite(neutral_deg) or neutral_deg < 0:
+            raise ValueError("Neutral band must be a finite nonnegative angle.")
         axis = axis or "z"
         if axis not in ("x", "y", "z"):
             raise ValueError("Demo axis must be x, y, or z.")
@@ -934,7 +927,7 @@ class ROSBridge:
             self._force_release_last_arrival = None
             self._observe_force_release_locked(time.monotonic())
             self.demo_axis = axis
-            self.demo_target = target
+            self.demo_neutral_deg = neutral_deg
             self.demo_alignment = alignment
             self.demo_baseline = baseline
             self.demo_motion_start = time.monotonic() if self.demo else None
@@ -973,13 +966,14 @@ class ROSBridge:
                 self.sample_force("force", finger, (*values[:3], stamp), now)
                 self.sample_force("raw", finger, values, now)
             with self.lock:
-                start, axis, target = self.demo_motion_start, self.demo_axis, self.demo_target
+                start, axis = self.demo_motion_start, self.demo_axis
+                amplitude = self.demo_neutral_deg + 10.0
                 alignment, baseline = self.demo_alignment, self.demo_baseline
             q = np.array([0.0, 0.0, 0.0, 1.0])
             if start is not None:
                 phase = (now - start) % 6.0
                 angle = float(np.interp(phase, [0, .4, 1.4, 1.8, 2.8, 3.2, 4.2, 4.6, 5.6, 6.0],
-                                        [0, 0, -1.2 * target, -1.2 * target, 0, 0, 1.2 * target, 1.2 * target, 0, 0]))
+                                        [0, 0, amplitude, amplitude, 0, 0, -amplitude, -amplitude, 0, 0]))
                 # Rt = R0 @ A @ Rtask @ A.T. A rotates the task axis into
                 # sensor coordinates, then q0 * qrelative applies the baseline.
                 half_angle = math.radians(angle) / 2

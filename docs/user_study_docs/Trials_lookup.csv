@@ -1,49 +1,89 @@
-Trial_Reference_Number, Trial_Task
-P00, '50RPractice'
-00, '50R0'
-01, '50R1'
-02, '50R2'
-03, '50R3'
-04, '50R4'
-P01, '50PPractice'
-05, '50P0'
-06, '50P1'
-07, '50P2'
-08, '50P3'
-09, '50P4'
-P02, '50YPractice'
-10, '50Y0'
-11, '50Y1'
-12, '50Y2'
-13, '50Y3'
-14, '50Y4'
-P03, '50GPractice'
-15, '50G0'
-16, '50G1'
-17, '50G2'
-18, '50G3'
-19, '50G4'
-P04, '80RPractice'
-20, '80R0'
-21, '80R1'
-22, '80R2'
-23, '80R3'
-24, '80R4'
-P05, '80PPractice'
-25, '80P0'
-26, '80P1'
-27, '80P2'
-28, '80P3'
-29, '80P4'
-P06, '80YPractice'
-30, '80Y0'
-31, '80Y1'
-32, '80Y2'
-33, '80Y3'
-34, '80Y4'
-P07, '80GPractice'
-35, '80G0'
-36, '80G1'
-37, '80G2'
-38, '80G3'
-39, '80G4'
+Trial_Reference_Number, Status, Diameter, Task, Trial_Number
+P00, Practice, 50, Roll, NA
+P01, Practice, 50, Pitch, NA
+P02, Practice, 50, Yaw, NA
+P03, Practice, 50, Gait, NA
+P04, Practice, 80, Roll, NA
+P05, Practice, 80, Pitch, NA
+P06, Practice, 80, Yaw, NA
+P07, Practice, 80, Gait, NA
+00, Formal, 50, Roll, 0
+01, Formal, 50, Roll, 1
+02, Formal, 50, Roll, 2
+03, Formal, 50, Roll, 3
+04, Formal, 50, Roll, 4
+05, Formal, 50, Roll, 5
+06, Formal, 50, Roll, 6
+07, Formal, 50, Roll, 7
+08, Formal, 50, Roll, 8
+09, Formal, 50, Roll, 9
+10, Formal, 50, Pitch, 0
+11, Formal, 50, Pitch, 1
+12, Formal, 50, Pitch, 2
+13, Formal, 50, Pitch, 3
+14, Formal, 50, Pitch, 4
+15, Formal, 50, Pitch, 5
+16, Formal, 50, Pitch, 6
+17, Formal, 50, Pitch, 7
+18, Formal, 50, Pitch, 8
+19, Formal, 50, Pitch, 9
+20, Formal, 50, Yaw, 0
+21, Formal, 50, Yaw, 1
+22, Formal, 50, Yaw, 2
+23, Formal, 50, Yaw, 3
+24, Formal, 50, Yaw, 4
+25, Formal, 50, Yaw, 5
+26, Formal, 50, Yaw, 6
+27, Formal, 50, Yaw, 7
+28, Formal, 50, Yaw, 8
+29, Formal, 50, Yaw, 9
+30, Formal, 50, Gait, 0
+31, Formal, 50, Gait, 1
+32, Formal, 50, Gait, 2
+33, Formal, 50, Gait, 3
+34, Formal, 50, Gait, 4
+35, Formal, 50, Gait, 5
+36, Formal, 50, Gait, 6
+37, Formal, 50, Gait, 7
+38, Formal, 50, Gait, 8
+39, Formal, 50, Gait, 9
+40, Formal, 80, Roll, 0
+41, Formal, 80, Roll, 1
+42, Formal, 80, Roll, 2
+43, Formal, 80, Roll, 3
+44, Formal, 80, Roll, 4
+45, Formal, 80, Roll, 5
+46, Formal, 80, Roll, 6
+47, Formal, 80, Roll, 7
+48, Formal, 80, Roll, 8
+49, Formal, 80, Roll, 9
+50, Formal, 80, Pitch, 0
+51, Formal, 80, Pitch, 1
+52, Formal, 80, Pitch, 2
+53, Formal, 80, Pitch, 3
+54, Formal, 80, Pitch, 4
+55, Formal, 80, Pitch, 5
+56, Formal, 80, Pitch, 6
+57, Formal, 80, Pitch, 7
+58, Formal, 80, Pitch, 8
+59, Formal, 80, Pitch, 9
+60, Formal, 80, Yaw, 0
+61, Formal, 80, Yaw, 1
+62, Formal, 80, Yaw, 2
+63, Formal, 80, Yaw, 3
+64, Formal, 80, Yaw, 4
+65, Formal, 80, Yaw, 5
+66, Formal, 80, Yaw, 6
+67, Formal, 80, Yaw, 7
+68, Formal, 80, Yaw, 8
+69, Formal, 80, Yaw, 9
+70, Formal, 80, Gait, 0
+71, Formal, 80, Gait, 1
+72, Formal, 80, Gait, 2
+73, Formal, 80, Gait, 3
+74, Formal, 80, Gait, 4
+75, Formal, 80, Gait, 5
+76, Formal, 80, Gait, 6
+77, Formal, 80, Gait, 7
+78, Formal, 80, Gait, 8
+79, Formal, 80, Gait, 9

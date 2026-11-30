@@ -34,7 +34,7 @@ from utils.gui.rest import (
 from utils.gui.rest_view import RestCountdownView
 from utils.gui.shutdown import ShutdownSignals
 from utils.gui.study_model import (
-    RotationAxisTracker, RotationCounter, RotationRangeCalibration, load_trials,
+    RotationAxisTracker, RotationCounter, load_trials, trials_for_user,
     relative_rotation,
 )
 from utils.gui.study_io import (
@@ -124,10 +124,19 @@ class StudyApplication:
         self.close_reason = "closed"
         self.shutdown_complete = False
         self.shutdown_ok = True
-        self.trials = load_trials(args.protocol)
+        self.lookup_trials = load_trials(args.protocol)
+        self.user_assignments = json.loads(args.user_assignments.read_text(encoding="utf-8-sig"))
+        self.task_sets = json.loads(args.task_sets.read_text(encoding="utf-8-sig"))
+        if not isinstance(self.user_assignments, dict) or not self.user_assignments:
+            raise ValueError("User assignments must be a nonempty JSON object.")
+        for user in self.user_assignments:
+            validate_user(user)
+        self._load_user_protocol(next(iter(self.user_assignments)))
         settings = load_study_settings(args.rest_config)
         args.sensor4_only = args.demo and settings.demo_sensor4_only
         self.rest_times = settings.rest_times
+        self.formal_target_cycles = settings.formal_target_cycles
+        self.training_target_cycles = settings.training_target_cycles
         self.pickup_sec = settings.pickup_sec
         self.hold_neutral_sec = settings.hold_neutral_sec
         self.preparation_sec = self.pickup_sec + self.hold_neutral_sec
@@ -138,6 +147,8 @@ class StudyApplication:
         self.axial_error_max_exceedance_ratio = settings.axial_error_max_exceedance_ratio
         self.gui_config_metadata = {
             "gui_config_file": str(args.rest_config),
+            "formal_target_cycles": self.formal_target_cycles,
+            "training_target_cycles": self.training_target_cycles,
             "sensor4_only": self.sensor4_only,
             "orientation_source": "live_sensor4_tf" if not args.demo or self.sensor4_only else "simulated",
             "force_source": "disabled" if self.sensor4_only else "simulated" if args.demo else "live",
@@ -152,18 +163,12 @@ class StudyApplication:
                 "positive_color": "red", "negative_color": "blue",
             },
         }
-        self.practice_targets_deg = dict(settings.practice_targets_deg)
-        missing_sizes = {trial.diameter_mm for trial in self.trials if trial.axis} - self.practice_targets_deg.keys()
-        if missing_sizes:
-            raise ValueError(f"Missing PRACTICE_TARGETS_DEG in {args.rest_config} for diameters: "
-                             + ", ".join(str(size) for size in sorted(missing_sizes)))
         self.rest_countdown = None
         self.rest_next_index = None
         self.rest_user = None
         self.rest_screen_visible = False
         self.rest_skipped = False
         self.rest_skipped_at = None
-        self.total_trials = sum(not trial.practice for trial in self.trials)
         self.zone = ZoneInfo(args.timezone)
         self.alignment = settings.sensor4_from_object.copy()
         self.index, self.state = 0, "ready"
@@ -179,10 +184,6 @@ class StudyApplication:
         self._neutral_reset_events = []
         self.counter = self._new_rotation_counter()
         self.axis_tracker = None
-        self.calibrations = {}
-        self._target_overrides = {}
-        self.calibrating = False
-        self.range_calibration = None
         self.manual_count = 0
         self.angle = 0.0
         self._reset_force_release()
@@ -209,10 +210,8 @@ class StudyApplication:
         self.events = queue.Queue()
         self.waveform_view = None
         self._waveform_last_refresh = None
-        self.user = tk.StringVar(value="001")
-        self.user.trace_add("write", lambda *_: self.refresh_identity())
+        self.user = tk.StringVar(value=self.protocol_user)
         self.selection = tk.StringVar()
-        self.target = tk.StringVar()
         self.neutral = tk.StringVar(value="5")
         self.require_ft = tk.BooleanVar(value=not self.sensor4_only)
         self.record_demo_data = tk.BooleanVar(value=True)
@@ -225,7 +224,7 @@ class StudyApplication:
         self.start_label = tk.StringVar(value="—")
         self.folder_label = tk.StringVar(value="Participant and trial folders are created when recording starts.")
         self.status_label = tk.StringVar(value="READY")
-        self.count_label = tk.StringVar(value="0 / 20")
+        self.count_label = tk.StringVar(value=f"0 / {self.target_cycles}")
         self.pose_label = tk.StringVar(value="Sensor 4 · waiting")
         self.axis_motion_label = tk.StringVar(value="Axis error: — · Start trial to measure")
         self._build_researcher()
@@ -242,6 +241,7 @@ class StudyApplication:
         self.bridge = ROSBridge(args.demo, self.events,
                                 release_force_threshold_n=self.release_force_threshold_n,
                                 sensor4_only=self.sensor4_only)
+        self.user.trace_add("write", lambda *_: self.user_changed())
 
     @property
     def sensor4_only(self):
@@ -251,6 +251,10 @@ class StudyApplication:
     @property
     def trial(self):
         return self.trials[self.index]
+
+    @property
+    def target_cycles(self):
+        return self.training_target_cycles if self.trial.practice else self.formal_target_cycles
 
     @property
     def count(self):
@@ -270,10 +274,11 @@ class StudyApplication:
             "applies_to": "practice and measured rotation trials",
         }
 
-    def _new_rotation_counter(self, target_deg=30.0, neutral_deg=5.0):
+    def _new_rotation_counter(self, neutral_deg=5.0):
         settings = self._cycle_quality_metadata()
         return RotationCounter(
-            target_deg, neutral_deg,
+            neutral_deg=neutral_deg,
+            target_cycles=self.target_cycles,
             axial_error_threshold_deg=settings["axial_error_threshold_deg"],
             axial_error_max_exceedance_ratio=settings["max_exceedance_ratio"],
         )
@@ -323,8 +328,9 @@ class StudyApplication:
         setup_panel.grid(row=0, column=0, sticky="ew", pady=(0, 8))
         setup = tk.Frame(setup_panel, bg=LIGHT)
         setup.pack(fill="x")
-        self.label(setup, "User Number", bg=LIGHT, size=10).pack(side="left", padx=(0, 8))
-        self.user_entry = ttk.Entry(setup, textvariable=self.user, width=9)
+        self.label(setup, "User ID", bg=LIGHT, size=10).pack(side="left", padx=(0, 8))
+        self.user_entry = ttk.Combobox(setup, textvariable=self.user, width=9, state="readonly",
+                                     values=list(self.user_assignments))
         self.user_entry.pack(side="left", padx=(0, 22))
         self.label(setup, "Trial", bg=LIGHT, size=10).pack(side="left", padx=(0, 8))
         self.trial_select = ttk.Combobox(setup, textvariable=self.selection, width=28, state="readonly",
@@ -389,23 +395,15 @@ class StudyApplication:
         self.label(heading, variable=self.status_label, size=11, color=TEAL, bold=True).pack(side="left")
         self.label(heading, variable=self.count_label, size=17, bold=True).pack(side="right")
         self.label(heading, variable=self.pose_label, size=9, color=MUTED).pack(side="right", padx=20)
-        self.progress = ttk.Progressbar(control, style="Study.Horizontal.TProgressbar", maximum=20)
+        self.progress = ttk.Progressbar(control, style="Study.Horizontal.TProgressbar", maximum=self.target_cycles)
         self.progress.pack(fill="x", pady=(6, 8))
         self.label(control, variable=self.axis_motion_label, size=10, color=MUTED).pack(anchor="w", pady=(0, 8))
         settings = tk.Frame(control, bg="white")
         settings.pack(fill="x")
-        self.setting_entries = []
-        for title, variable, width in (("Target ±°", self.target, 12), ("Neutral ±°", self.neutral, 5)):
-            self.label(settings, title, size=9).pack(side="left", padx=(0, 6))
-            entry = ttk.Entry(settings, textvariable=variable, width=width)
-            entry.pack(side="left", padx=(0, 16))
-            self.setting_entries.append(entry)
-            if variable is self.target:
-                self.apply_target_button = ttk.Button(settings, text="Apply target",
-                                                      command=self.apply_calibrated_target, state="disabled")
-                self.apply_target_button.pack(side="left", padx=(0, 16))
-                entry.bind("<Return>", self.apply_calibrated_target)
-        self.target_entry = self.setting_entries[0]
+        self.label(settings, "Neutral ±°", size=9).pack(side="left", padx=(0, 6))
+        entry = ttk.Entry(settings, textvariable=self.neutral, width=5)
+        entry.pack(side="left", padx=(0, 16))
+        self.setting_entries = [entry]
         self.reset_neutral_button = ttk.Button(settings, text="Reset neutral",
                                                command=self.reset_practice_neutral, state="disabled")
         self.reset_neutral_button.pack(side="left", padx=(0, 16))
@@ -421,10 +419,6 @@ class StudyApplication:
         self.restart_button = ttk.Button(buttons, text="Restart trial", command=self.restart_trial,
                                          state="disabled")
         self.restart_button.pack(side="left", padx=(0, 8))
-        self.cancel_calibration_button = ttk.Button(buttons, text="Cancel angle test",
-                                                   command=lambda: self.finish_trial("calibration_cancelled"),
-                                                   state="disabled")
-        self.cancel_calibration_button.pack(side="left", padx=(0, 8))
         self.manual_button = ttk.Button(buttons, text="Gaiting +1", command=self.manual_cycle, state="disabled")
         self.manual_button.pack(side="left")
         self.next_button = ttk.Button(buttons, text="Next trial →", command=lambda: self._select_trial(self.index + 1))
@@ -475,7 +469,7 @@ class StudyApplication:
         self.part_task.pack(anchor="w", pady=(7, 0))
         self.participant_body = tk.Frame(p, bg=PARTICIPANT_BG)
         self.participant_body.pack(fill="both", expand=True)
-        self.part_count = self.label(self.participant_body, "0 / 20", size=32, color=INK, bg=PARTICIPANT_BG, bold=True)
+        self.part_count = self.label(self.participant_body, f"0 / {self.target_cycles}", size=32, color=INK, bg=PARTICIPANT_BG, bold=True)
         self.part_count.pack(pady=(2, 2))
         self.label(self.participant_body, "COMPLETE ROTATIONS", size=9, color=MUTED, bg=PARTICIPANT_BG).pack()
         self.part_progress = tk.Canvas(self.participant_body, height=12, bg=PARTICIPANT_BG, highlightthickness=0)
@@ -548,14 +542,16 @@ class StudyApplication:
 
     def _completed_trial_saved(self):
         return (self.state == "finished" and self.writer is not None
-                and self.writer.metadata.get("recording_kind") != "rotation_calibration"
                 and self.writer.finished.is_set() and not self.writer.error
                 and self.writer.metadata.get("user_number") == self.user.get().strip()
-                and ((self.writer.result == "completed" and self.count >= 20)
+                and ((self.writer.result == "completed" and self.count >= self.target_cycles)
                      or (self.writer.result == "demo_skipped" and self.args.demo)))
 
     def participant_proceed(self, event=None):
         if self.closing:
+            return "break"
+        if getattr(self, "protocol_error", None):
+            self.notice.set(self.protocol_error)
             return "break"
         if self.state in ("ready", "finished", "resting") and self._force_bias_busy():
             self.notice.set("Force bias is in progress. Keep all 3 sensors unloaded and wait before starting.")
@@ -570,7 +566,7 @@ class StudyApplication:
                 else:
                     self.begin_recording()
                 return "break"
-            if self.state == "recording" and not self.calibrating:
+            if self.state == "recording":
                 self.finish_trial("demo_skipped")
                 self.update_progress()
                 return "break"
@@ -600,6 +596,8 @@ class StudyApplication:
         return "break"
 
     def participant_instruction(self, now, tracking):
+        if getattr(self, "protocol_error", None):
+            return "Please ask the researcher to select a user ID with a valid trial assignment."
         if self._force_bias_busy() and self.state not in ("recording", "saving"):
             return "Force bias is in progress. Keep all force sensors unloaded and wait for the researcher."
         if self.state == "resting":
@@ -608,14 +606,8 @@ class StudyApplication:
             suffix = " · SPACE to skip · DEMO" if self.args.demo and not self.sensor4_only else ""
             if now < self.deadline - self.hold_neutral_sec:
                 return f"Pick up the object.{suffix}"
-            purpose = " Angle test starts next." if self.calibrating else ""
-            return f"Hold the object at neutral.{purpose}{suffix}"
+            return f"Hold the object at neutral.{suffix}"
         if self.state == "recording":
-            if self.calibrating:
-                if not tracking or not self.range_calibration.continuous:
-                    return "Tracking interrupted. Ask the researcher to repeat the angle test."
-                return ("Rotate as far as you can in each direction around the highlighted axis, "
-                        "returning to neutral between directions. The researcher will finish the test.")
             if self.trial.axis and getattr(self, "_force_released", False):
                 return "Object released. Pick it up and continue using the original neutral."
             if tracking and self.trial.axis and self.counter.cycle_results:
@@ -627,18 +619,16 @@ class StudyApplication:
             if self.args.demo and not self.sensor4_only:
                 return "DEMO · Press SPACE to skip this trial's cycle counting."
             return ("Tracking lost · pause movement" if not tracking else
-                    "Rotate smoothly around the highlighted axis." if self.trial.axis else
+                    self.counter.instruction if self.trial.axis else
                     "Complete the gaiting movement.")
         if self.state == "saving":
             if getattr(self, "_restart_pending", None) is not None:
                 return "Restarting this trial · saving the current attempt."
-            if self.calibrating:
-                return "Finishing angle test…"
             if not getattr(self.writer, "recording_enabled", True):
                 return "Finishing demo preview…"
             if self.writer.result == "demo_skipped":
                 return "Demo trial skipped · saving"
-            return "Trial complete · saving" if self.count == 20 else "Trial stopped · saving"
+            return "Trial complete · saving" if self.count >= self.target_cycles else "Trial stopped · saving"
         if self.participant_start_error:
             target = self._force_bias_target_index()
             if (self.state in ("ready", "finished") and self._requires_trial_force_bias(target)
@@ -654,100 +644,45 @@ class StudyApplication:
                     and not self._trial_force_bias_ready(self.index + 1)):
                 return "Trial complete. Please wait for the researcher to complete Force bias before the next trial."
             return "Trial complete. Press SPACE when you are ready for the next trial."
-        if self.needs_calibration():
-            return "Angle test required before this task. Press SPACE when you are ready to pick up the object."
         if self._requires_trial_force_bias() and not self._trial_force_bias_ready():
             return "Please wait for the researcher to complete Force bias before this trial."
         return "Press SPACE when you are ready to start."
 
-    def calibration_key(self):
-        return (self.user.get().strip(), self.trial.diameter_mm, self.trial.task)
+    def _load_user_protocol(self, user):
+        trials = trials_for_user(self.lookup_trials, user, self.user_assignments, self.task_sets)
+        self.trials = trials
+        self.total_trials = sum(not trial.practice for trial in trials)
+        self.protocol_user = user
+        self.protocol_error = None
+        self.protocol_metadata = {
+            "user_id": user, "assigned_sets": list(self.user_assignments[user]),
+            "user_assignments_file": str(self.args.user_assignments),
+            "task_sets_file": str(self.args.task_sets),
+        }
 
-    def current_calibration(self):
-        return self.calibrations.get(self.calibration_key())
-
-    def needs_calibration(self):
-        return bool(self.trial.axis and not self.trial.practice and self.current_calibration() is None)
-
-    def calibrated_target(self):
-        calibration = self.current_calibration()
-        if calibration is None:
-            return None
-        return getattr(self, "_target_overrides", {}).get(self.calibration_key(), calibration["target_deg"])
-
-    def _can_edit_calibrated_target(self):
-        return (not self.closing and self.state in ("ready", "finished") and bool(self.trial.axis)
-                and not self.trial.practice and self.current_calibration() is not None)
-
-    def _calibrated_target_dirty(self):
-        target = self.calibrated_target()
-        if target is None:
-            return False
-        text = self.target.get().strip()
-        # Keep the exact calibrated value behind its unchanged rounded display.
-        if text == f"{target:.2f}":
-            return False
+    def user_changed(self):
+        self.refresh_identity()
+        if self.state in ("countdown", "recording", "saving", "resting"):
+            return
         try:
-            return float(text) != target
-        except (TypeError, ValueError, OverflowError):
-            return True
-
-    def _validate_calibrated_target(self, value):
-        try:
-            target = float(value)
-        except (TypeError, ValueError, OverflowError) as exc:
-            raise ValueError("Target angle must be a finite positive number of degrees.") from exc
-        if not math.isfinite(target) or target <= 0:
-            raise ValueError("Target angle must be a finite positive number of degrees.")
-        try:
-            neutral = float(self.neutral.get())
-        except (TypeError, ValueError, OverflowError) as exc:
-            raise ValueError("Neutral band must be a finite nonnegative angle.") from exc
-        if not math.isfinite(neutral) or neutral < 0:
-            raise ValueError("Neutral band must be a finite nonnegative angle.")
-        if target <= neutral:
-            raise ValueError("Target angle must be greater than the neutral band.")
-        calibration = self.current_calibration()
-        limits = [calibration["positive_max_deg"], calibration["negative_max_deg"],
-                  self.practice_targets_deg[self.trial.diameter_mm]]
-        if "target_cap_deg" in calibration:
-            limits.append(calibration["target_cap_deg"])
-        limit = min(limits)
-        if target > limit:
-            raise ValueError(f"Target angle must not exceed {limit:g}°, the measured/configured limit.")
-        return target
-
-    def apply_calibrated_target(self, event=None):
-        """Choose a target for future trials without changing measured limits."""
-        if not self._can_edit_calibrated_target():
-            return False
-        try:
-            value = self.target.get() if self._calibrated_target_dirty() else self.calibrated_target()
-            target = self._validate_calibrated_target(value)
+            self._load_user_protocol(self.user.get().strip())
         except ValueError as exc:
-            self.notice.set(str(exc))
-            return False
-        if not hasattr(self, "_target_overrides"):
-            self._target_overrides = {}
-        key = self.calibration_key()
-        if target == self.current_calibration()["target_deg"]:
-            self._target_overrides.pop(key, None)
-        else:
-            self._target_overrides[key] = target
-        self.refresh_target()
-        self.participant_start_error = False
-        self.notice.set(f"Target set to ±{target:g}° for this user's {self.trial.diameter_mm} mm "
-                        f"{TASK_NAMES[self.trial.task]} trials.")
-        return True
-
-    def refresh_target(self):
-        if not self.trial.axis:
-            self.target.set("N/A")
-        elif self.trial.practice:
-            self.target.set(f"{self.practice_targets_deg[self.trial.diameter_mm]:g}")
-        else:
-            calibration = self.current_calibration()
-            self.target.set(f"{self.calibrated_target():.2f}" if calibration else "Test required")
+            self.protocol_error = str(exc)
+            self.notice.set(self.protocol_error)
+            self.status_label.set("INVALID USER ASSIGNMENT")
+            self.trial_select.configure(values=())
+            self.selection.set("")
+            for key in ("trial", "code", "task", "action"):
+                self.info_vars[key].set("—")
+            self.part_trial.configure(text="No assigned trials")
+            self.part_task.configure(text="")
+            self.set_controls()
+            self.part_instruction.configure(text=self.participant_instruction(time.monotonic(), True))
+            return
+        self.session_path = self.session_user = self.session_metadata_path = None
+        self.writer = self.trial_path = None
+        self.trial_select.configure(values=[f"{t.reference}  ·  {t.code}" for t in self.trials])
+        self._select_trial(0)
 
     def refresh_identity(self):
         self._retain_trial_force_bias(self.index)
@@ -755,21 +690,18 @@ class StudyApplication:
         if hasattr(self, "info_vars"):
             self.info_vars["user"].set(self.user.get())
         if hasattr(self, "part_user"):
-            self.part_user.configure(text=f"User Number: {self.user.get()}")
-        if hasattr(self, "target"):
-            self.refresh_target()
+            self.part_user.configure(text=f"User ID: {self.user.get()}")
         if hasattr(self, "start_button"):
-            self.start_button.configure(text=f"Start angle test  ·  {self.preparation_sec}s" if self.needs_calibration() else
-                                        f"Start trial  ·  {self.preparation_sec}s")
+            self.start_button.configure(text=f"Start trial  ·  {self.preparation_sec}s")
 
     def _select_trial(self, index):
-        if self.state in ("countdown", "recording", "saving", "resting") or not 0 <= index < len(self.trials):
+        if (getattr(self, "protocol_error", None)
+                or self.state in ("countdown", "recording", "saving", "resting")
+                or not 0 <= index < len(self.trials)):
             return
         self._clear_rest()
         self.index, self.state = index, "ready"
         self._retain_trial_force_bias(index)
-        self.calibrating = False
-        self.range_calibration = None
         self.participant_start_error = False
         self._participant_force_bias_error = False
         self.selection.set(f"{self.trial.reference}  ·  {self.trial.code}")
@@ -782,14 +714,19 @@ class StudyApplication:
         self.axis_motion_label.set(self.axis_motion_text())
         self.rotation = np.eye(3)
         self.notes.set("")
-        self.info_vars["trial"].set(f"{self.trial.reference} / {self.total_trials}" if not self.trial.practice else self.trial.reference + " · Practice")
+        position = sum(not trial.practice for trial in self.trials[:index + 1])
+        trial_label = (f"{position} / {self.total_trials} · Ref {self.trial.reference}"
+                       if not self.trial.practice else self.trial.reference + " · Practice")
+        self.info_vars["trial"].set(trial_label)
         self.info_vars["code"].set(self.trial.code)
-        task = "Practice" if self.trial.practice else f"{self.trial.task_position} / 5"
+        task_trials = [trial for trial in self.trials if not trial.practice
+                       and trial.diameter_mm == self.trial.diameter_mm and trial.task == self.trial.task]
+        task = "Practice" if self.trial.practice else f"{task_trials.index(self.trial) + 1} / {len(task_trials)}"
         self.info_vars["task"].set(task)
         self.info_vars["start"].set("—")
         self.info_vars["action"].set(f"{TASK_NAMES[self.trial.task]} · {self.trial.diameter_mm} mm")
         self.refresh_identity()
-        self.part_trial.configure(text=f"Trial {self.trial.reference} / {self.total_trials}" if not self.trial.practice else f"Practice · {self.trial.reference}")
+        self.part_trial.configure(text=f"Trial {trial_label}" if not self.trial.practice else f"Practice · {self.trial.reference}")
         self.part_task.configure(text=f"Trial Task: {self.trial.code}     ·     Task {task}")
         axis = f"{TASK_NAMES[self.trial.task]}  /  Object {self.trial.axis.upper()} axis"
         if self.trial.task == "finger_gating":
@@ -807,38 +744,32 @@ class StudyApplication:
 
     def set_controls(self):
         busy = self.state in ("countdown", "recording", "saving", "resting")
+        protocol_error = bool(getattr(self, "protocol_error", None))
         force_bias = self._force_bias_snapshot()
         bias_busy = self._force_bias_busy(force_bias=force_bias)
         bias_required = (self._requires_trial_force_bias()
                          and not self._trial_force_bias_ready(force_bias=force_bias))
-        for widget in [self.user_entry, *self.setting_entries, self.require_box]:
+        self.user_entry.configure(state="disabled" if busy else "readonly")
+        for widget in [*self.setting_entries, self.require_box]:
             widget.configure(state="disabled" if busy else "normal")
         if self.sensor4_only:
             self.require_box.configure(state="disabled")
-        self.trial_select.configure(state="disabled" if busy else "readonly")
-        self.start_button.configure(state="disabled" if busy or self.closing or bias_busy or bias_required else "normal",
-                                    text=f"Start angle test  ·  {self.preparation_sec}s" if self.needs_calibration() else
-                                    f"Start trial  ·  {self.preparation_sec}s")
-        target_editable = self._can_edit_calibrated_target()
-        self.target_entry.configure(state="disabled" if busy else
-                                    "normal" if self.trial.practice or target_editable else "readonly")
-        if getattr(self, "apply_target_button", None) is not None:
-            self.apply_target_button.configure(state="normal" if target_editable else "disabled")
-        self.cancel_calibration_button.configure(state="normal" if self.calibrating and self.state == "recording" else "disabled")
+        self.trial_select.configure(state="disabled" if busy or protocol_error else "readonly")
+        self.start_button.configure(state="disabled" if busy or protocol_error or self.closing or bias_busy or bias_required else "normal",
+                                    text=f"Start trial  ·  {self.preparation_sec}s")
         if getattr(self, "record_demo_box", None) is not None:
             self.record_demo_box.configure(state="disabled" if self.state in
                                            ("countdown", "recording", "saving") else "normal")
         self.stop_button.configure(state="normal" if self.state in ("countdown", "recording") else "disabled",
                                    text="Cancel countdown" if self.state == "countdown" else
-                                   "Finish angle test" if self.calibrating else
                                    "Stop preview" if self.writer is not None and
                                    not getattr(self.writer, "recording_enabled", True) else "Stop & save")
         self.manual_button.configure(state="normal" if self.state == "recording" and
-                                     self.trial.task == "finger_gating" and not self.calibrating else "disabled")
-        self.next_button.configure(state="normal" if not busy and self.index < len(self.trials) - 1 else "disabled")
-        self.previous_button.configure(state="normal" if not busy and self.index > 0 else "disabled")
+                                     self.trial.task == "finger_gating" else "disabled")
+        self.next_button.configure(state="normal" if not busy and not protocol_error and self.index < len(self.trials) - 1 else "disabled")
+        self.previous_button.configure(state="normal" if not busy and not protocol_error and self.index > 0 else "disabled")
         if getattr(self, "restart_button", None) is not None:
-            self.restart_button.configure(state="normal" if self._can_restart_trial() else "disabled")
+            self.restart_button.configure(state="normal" if not protocol_error and self._can_restart_trial() else "disabled")
         self._update_neutral_reset_control()
         if getattr(self, "force_bias_button", None) is not None:
             allowed = (not self.args.demo and not self.closing and
@@ -848,7 +779,7 @@ class StudyApplication:
 
     def _can_reset_practice_neutral(self):
         return (not self.closing and self.state == "recording" and self.trial.practice
-                and bool(self.trial.axis) and not self.calibrating and self.writer is not None
+                and bool(self.trial.axis) and self.writer is not None
                 and not self.writer.error and not self.writer.finished.is_set())
 
     def _valid_neutral_reset_pose(self, pose, now):
@@ -884,7 +815,7 @@ class StudyApplication:
         # Count already acquired motion in its original frame before re-zeroing.
         now = time.monotonic()
         self.process_poses(updates["poses"], now, allow_finish=False, force_events=updates)
-        if self.count >= 20:
+        if self.count >= self.target_cycles:
             self.finish_trial("completed")
             return False
         pose = updates["pose"]
@@ -918,7 +849,7 @@ class StudyApplication:
         self.axis_motion_label.set(self.axis_motion_text())
         self.part_axis_motion.configure(text=self.axis_motion_text(participant=True))
         self.update_progress()
-        self.notice.set(f"Practice neutral reset. Completed cycles retained: {self.count}/20.")
+        self.notice.set(f"Practice neutral reset. Completed cycles retained: {self.count}/{self.target_cycles}.")
         self._update_neutral_reset_control()
         return True
 
@@ -939,11 +870,9 @@ class StudyApplication:
         return bool(force_bias and (force_bias.get("pending") or force_bias.get("busy")))
 
     def _requires_trial_force_bias(self, index=None):
-        """Require a new advisor bias for measured trials after angle testing."""
+        """Require a new advisor bias before every live measured trial."""
         trial = self.trials[self.index if index is None else index]
-        key = (self.user.get().strip(), trial.diameter_mm, trial.task)
-        return (not self.args.demo and not trial.practice
-                and (not trial.axis or self.calibrations.get(key) is not None))
+        return not self.args.demo and not trial.practice
 
     def _trial_force_bias_scope(self, index):
         return self.user.get().strip(), index
@@ -1097,6 +1026,10 @@ class StudyApplication:
 
     def preflight(self, snapshot):
         validate_user(self.user.get())
+        if getattr(self, "protocol_error", None):
+            raise ValueError(self.protocol_error)
+        if hasattr(self, "protocol_user") and self.user.get().strip() != self.protocol_user:
+            raise ValueError("Select a user ID with a valid trial assignment before recording.")
         if self._force_bias_busy(snapshot):
             raise ValueError("Force bias is in progress. Keep all 3 sensors unloaded and wait before starting.")
         if not self.args.demo:
@@ -1116,16 +1049,7 @@ class StudyApplication:
         return pose
 
     def _prepare_trial_start(self, snapshot=None):
-        calibration = self.current_calibration() if self.trial.axis and not self.trial.practice else None
-        if calibration is not None:
-            if self._calibrated_target_dirty() and not self.apply_calibrated_target():
-                raise ValueError(self.notice.get())
-            target = self.calibrated_target()
-            if self.calibration_key() in getattr(self, "_target_overrides", {}):
-                target = self._validate_calibrated_target(target)
-        else:
-            target = float(self.target.get()) if self.trial.practice and self.trial.axis else 30.
-        counter = self._new_rotation_counter(target, float(self.neutral.get()))
+        counter = self._new_rotation_counter(float(self.neutral.get()))
         self.preflight(self.bridge.snapshot() if snapshot is None else snapshot)
         return counter
 
@@ -1142,6 +1066,10 @@ class StudyApplication:
     def start_trial(self):
         if self.closing or self.state in ("countdown", "recording", "saving", "resting"):
             return False
+        if getattr(self, "protocol_error", None):
+            self.notice.set(self.protocol_error)
+            self.participant_start_error = True
+            return False
         self._participant_force_bias_error = False
         try:
             snapshot = self.bridge.snapshot()
@@ -1153,10 +1081,6 @@ class StudyApplication:
             return False
         self._clear_rest()
         self.counter = counter
-        self.calibrating = self.needs_calibration()
-        self.range_calibration = (RotationRangeCalibration(
-            target_cap_deg=self.practice_targets_deg[self.trial.diameter_mm])
-            if self.calibrating else None)
         self.participant_start_error = False
         self.manual_count = 0
         self.state = "countdown"
@@ -1226,7 +1150,7 @@ class StudyApplication:
         if stage != getattr(self, "_preparation_stage", None):
             self._preparation_stage = stage
             title = "PICK UP THE OBJECT" if pickup else "HOLD AT NEUTRAL"
-            self.status_label.set(("ANGLE TEST · " if self.calibrating else "") + title)
+            self.status_label.set(title)
             self.notice.set(f"Pick up the object. Hold at neutral starts after this {self.pickup_sec}-second countdown." if pickup else
                             "Hold the object at neutral. The orientation baseline is captured when the countdown ends.")
         self.rest_view.set_preparation(
@@ -1238,14 +1162,11 @@ class StudyApplication:
         self._hide_preparation()
         self._participant_force_bias_error = False
         try:
-            if self.needs_calibration() and not self.calibrating:
-                raise ValueError("Complete the rotation angle test before recording a measured trial.")
             # Recheck after the countdown; capture R0 from the most recent fresh TF.
             snapshot = self.bridge.snapshot()
             self._check_trial_force_bias(snapshot)
             pose = self.preflight(snapshot)
             # Capture the current bias once without requesting another tare.
-            # Saved trials archive it; angle tests keep it only in memory.
             force_bias = self._force_bias_snapshot(snapshot)
             bias_record = ({"schema_version": 1, "captured_utc": utc_now(),
                             "demo": True, "biases": None,
@@ -1256,8 +1177,8 @@ class StudyApplication:
             when = datetime.now(self.zone)
             user = validate_user(self.user.get())
             config_metadata = getattr(self, "gui_config_metadata", {"gui_config_file": str(self.args.rest_config)})
-            recording_enabled = (not self.calibrating
-                                 and (not self.args.demo or self.record_demo_data.get()))
+            protocol_metadata = getattr(self, "protocol_metadata", {})
+            recording_enabled = not self.args.demo or self.record_demo_data.get()
             if recording_enabled and (self.session_path is None or self.session_user != user):
                 data_root = self.args.data_root / "sensor4_only" if self.sensor4_only else self.args.data_root
                 session_path = create_session(data_root, user, when)
@@ -1266,10 +1187,10 @@ class StudyApplication:
                 session = {"user_number": user, "started_local": when.isoformat(), "timezone": self.args.timezone,
                            "demo": self.args.demo, "protocol_file": str(self.args.protocol),
                            "rest_config_file": str(self.args.rest_config), "rest_seconds": asdict(self.rest_times),
-                           **config_metadata,
-                           "practice_targets_deg": self.practice_targets_deg,
+                           **config_metadata, **protocol_metadata,
                            "object_to_sensor4_matrix": self.alignment.tolist(),
-                           "storage_layout_version": 2, "participant_directory": session_path.name,
+                           "storage_layout_version": 4, "participant_directory": session_path.name,
+                           "trial_lookup": [t.lookup_fields for t in self.trials],
                            "trials": [asdict(t) for t in self.trials]}
                 session_metadata_path.write_text(json.dumps(session, indent=2), encoding="utf-8")
                 self.session_path, self.session_user = session_path, user
@@ -1287,10 +1208,8 @@ class StudyApplication:
             self.axis_tracker = RotationAxisTracker(self.trial.axis) if self.trial.axis else None
             if self.axis_tracker is not None:
                 self.axis_tracker.update(np.eye(3), pose.source_timestamp)
-                if not self.calibrating:
-                    # The captured baseline is neutral. A first moving sample
-                    # can already lie beyond the band without losing that pass.
-                    self.counter.update(0.0, pose.source_timestamp, elapsed_sec=0.0)
+                # The captured baseline arms the first positive excursion.
+                self.counter.update(0.0, pose.source_timestamp, elapsed_sec=0.0)
             self.started = time.monotonic()
             self._neutral_reset_arrival = None
             self._neutral_reset_events = []
@@ -1306,33 +1225,22 @@ class StudyApplication:
             self.start_counters = self.bridge.counters()
             self.last_pose_drops = self.start_counters["pose_drops"]
             metadata = {"user_number": user, "trial": asdict(self.trial), "started_local": when.isoformat(),
-                        **config_metadata,
+                        **config_metadata, **protocol_metadata, "trial_lookup": self.trial.lookup_fields,
                         "started_utc": self.started_utc, "timezone": self.args.timezone, "demo": self.args.demo,
                         "data_recorded": recording_enabled, "demo_cycle_count_skipped": False,
-                        "recording_kind": "rotation_calibration" if self.calibrating else "trial",
-                        "rotation_calibration": (deepcopy(self.current_calibration()) if not self.calibrating and
-                                                 self.trial.axis and not self.trial.practice else None),
-                        "target_cycles": None if self.calibrating else 20,
-                        "target_deg": None if self.calibrating else self.counter.target_deg,
-                        "target_source": (None if self.calibrating or not self.trial.axis else
-                                          "practice_setting" if self.trial.practice else
-                                          "manual_override" if self.calibration_key() in
-                                          getattr(self, "_target_overrides", {}) else "calibration"),
-                        "target_override_deg": (getattr(self, "_target_overrides", {}).get(self.calibration_key())
-                                                if not self.calibrating and self.trial.axis
-                                                and not self.trial.practice else None),
+                        "recording_kind": "trial", "target_cycles": self.target_cycles,
                         "neutral_deg": self.counter.neutral_deg,
-                        "cycle_detection": "pass_through",
-                        "cycle_sequence": ["neutral", "negative_target", "neutral", "positive_target", "neutral"],
+                        "cycle_detection": "direction_sequence",
+                        "cycle_sequence": ["neutral", "positive", "neutral", "negative", "neutral"],
+                        "cycle_direction_definition": "positive > neutral_deg; negative < -neutral_deg; no target required",
                         "rotation_cycle_quality": {
                             **self._cycle_quality_metadata(),
-                            "enabled": bool(self.trial.axis and not self.calibrating),
+                            "enabled": bool(self.trial.axis),
                         },
                         "attempted_cycles": 0, "failed_cycle_count": 0,
                         "failed_cycles": [], "cycle_results": [],
                         "neutral_crossing": "linear_between_adjacent_valid_samples",
-                        "count_mode": ("rotation_range" if self.calibrating else
-                                       "automatic_rotation_with_manual" if self.trial.task == "finger_gating" else
+                        "count_mode": ("automatic_rotation_with_manual" if self.trial.task == "finger_gating" else
                                        "automatic_rotation"),
                         "mesh": str(mesh_asset_path(self.args.mesh_dir, self.trial.diameter_mm)),
                         "mesh_origin_xyz": [0.0, 0.0, 0.0], "mesh_coordinate_unit": "mm",
@@ -1372,7 +1280,7 @@ class StudyApplication:
                         "require_all_force": self.require_ft.get() and not self.sensor4_only,
                         "raw_topics": RAW_TOPICS, "raw_axes": "ATI sensor frame", "raw_bias_applied": False,
                         "force_bias": bias_record,
-                        "storage_layout_version": 2, "task_trial_number": self.trial.task_position,
+                        "storage_layout_version": 4, "task_trial_number": self.trial.repetition,
                         "participant_directory": self.session_path.name if recording_enabled else None,
                         "session_metadata_file": (self.session_metadata_path.relative_to(self.session_path).as_posix()
                                                   if recording_enabled else None),
@@ -1383,12 +1291,11 @@ class StudyApplication:
                 raise OSError("Timed out opening trial files.")
             if self.writer.error:
                 raise OSError(self.writer.error)
-            # Saved trials archive this baseline; angle tests retain no samples.
             self.writer.add("pose", None, (pose.source_timestamp, *pose.quaternion))
-            self.bridge.begin(self.writer, self.trial.axis, self.counter.target_deg,
+            self.bridge.begin(self.writer, self.trial.axis, neutral_deg=self.counter.neutral_deg,
                               alignment=self.alignment, baseline=self.baseline,
                               expected_bias=None if self.args.demo else bias_record)
-            if not self.args.demo and not self.calibrating:
+            if not self.args.demo:
                 self._trial_force_bias_request = None
                 self._trial_force_bias_approval = None
             self.state = "recording"
@@ -1396,20 +1303,13 @@ class StudyApplication:
             self.rotation = np.eye(3)
             self.angle = 0.0
             self.info_vars["start"].set(when.strftime("%H:%M:%S  %Z"))
-            self.folder_label.set("Rotation calibration · measurement only · no files are written." if
-                                  self.calibrating else str(self.trial_path) if recording_enabled else
+            self.folder_label.set(str(self.trial_path) if recording_enabled else
                                   "Demo preview · data recording disabled · no files are being written.")
-            self.status_label.set("ANGLE TEST" if self.calibrating else
-                                  "RECORDING" if recording_enabled else "DEMO PREVIEW · NOT RECORDING")
-            self.notice.set("Measure the maximum rotation in both directions, then click Finish angle test. "
-                            "The range will be included in subsequent trial metadata." if
-                            self.calibrating else
-                            "Recording live Sensor 4 orientation and cycle results; ATI is disabled." if
+            self.status_label.set("RECORDING" if recording_enabled else "DEMO PREVIEW · NOT RECORDING")
+            self.notice.set("Recording live Sensor 4 orientation and cycle results; ATI is disabled." if
                             recording_enabled and self.sensor4_only else
                             "Recording all incoming raw F/T and finger-force samples. Orientation baseline reset for this trial." if
                             recording_enabled else "Demo preview started. No CSV or metadata files are written.")
-            if self.calibrating:
-                self.part_trial.configure(text=f"Angle test · {TASK_NAMES[self.trial.task]} · {self.trial.diameter_mm} mm")
             self.set_controls()
         except (OSError, ValueError) as exc:
             if self.writer and not self.writer.finished.is_set():
@@ -1418,8 +1318,6 @@ class StudyApplication:
             else:
                 self.state = "ready"
                 self.writer = None
-                self.calibrating = False
-                self.range_calibration = None
             self.notice.set("Could not start: " + str(exc))
             self.participant_start_error = True
             self.status_label.set("START FAILED")
@@ -1459,7 +1357,7 @@ class StudyApplication:
         """Collect callback transitions without copying the waveform histories."""
         if self.sensor4_only:
             return []
-        active = self.state == "recording" and self.trial.axis and not self.calibrating
+        active = self.state == "recording" and self.trial.axis
         if snapshot.get("force_release_events_supported") is True:
             batch = (force_events if force_events is not None
                      else self.bridge.drain_force_release_events())
@@ -1490,8 +1388,6 @@ class StudyApplication:
         self.counter.reset_partial()
         if self.axis_tracker is not None:
             self.axis_tracker.break_tracking()
-        if self.calibrating:
-            self.range_calibration.invalidate()
         self.angle = None
 
     def process_poses(self, poses, now, allow_finish=True, *, force_events=None):
@@ -1535,12 +1431,6 @@ class StudyApplication:
                         measurement.accumulated_angle_deg, *measured_axis,
                         measurement.error_deg, measurement.continuous, measurement.status,
                     ))
-                    if self.calibrating:
-                        self.range_calibration.update(measurement)
-                        self.angle = measurement.accumulated_angle_deg if measurement.continuous else None
-                        self.writer.add("progress", None, (pose.source_timestamp, pose.arrival - self.started,
-                                                           self.angle, 0, "rotation_calibration"))
-                        continue
                     if measurement.status in ("waiting", "tracking_gap"):
                         # Missing motion cannot be integrated: establish a new
                         # local zero and require the whole unfinished cycle again.
@@ -1567,14 +1457,14 @@ class StudyApplication:
                             self.notice.set(
                                 f"Cycle failed: {result['exceedance_ratio']:.1%} of valid axial-error samples "
                                 f"exceed {self.counter.axial_error_threshold_deg:g}°. "
-                                f"Successful cycles: {self.count}/20. Continue; data recording remains active.")
+                                f"Successful cycles: {self.count}/{self.target_cycles}. Continue; data recording remains active.")
                 else:
                     self.angle = 0.0
                     released = False
                 self.writer.add("progress", None, (pose.source_timestamp, pose.arrival - self.started, self.angle, self.count,
                                                    "object_released" if released else "cycle_failed" if cycle_failed else self.counter.phase if
                                                    self.trial.axis else "manual_gaiting"))
-                if self.count >= 20 and allow_finish:
+                if self.count >= self.target_cycles and allow_finish:
                     for event in events[event_index:]:
                         self._apply_force_release_event(event)
                     self.finish_trial("completed")
@@ -1602,10 +1492,7 @@ class StudyApplication:
             return text
         partial = " (partial)" if not measurement.continuous else ""
         text += f"   ·   Accumulated angle: {measurement.accumulated_angle_deg:+.1f}°{partial}"
-        if self.calibrating:
-            limits = self.range_calibration
-            text += f"   ·   Max +{limits.positive_max_deg:.1f}° / −{limits.negative_max_deg:.1f}°"
-        elif self.sensor4_only:
+        if self.sensor4_only:
             attempts = self.counter.attempted_cycles + self.manual_count
             rate = f"{self.count / attempts:.1%}" if attempts else "—"
             text += (f"\nSuccessful: {self.count} · Failed: {len(self.counter.failed_cycles)} · "
@@ -1625,26 +1512,27 @@ class StudyApplication:
             self.ft_stale[finger] = stale
 
     def manual_cycle(self):
-        if self.state != "recording" or self.trial.task != "finger_gating" or self.calibrating:
+        if self.state != "recording" or self.trial.task != "finger_gating":
             return
         pose = self.bridge.snapshot()["pose"]
         if pose is None or time.monotonic() - pose.arrival > STALE_SEC:
             self.notice.set("Tracking unavailable. Restore sensor 4 before counting a cycle.")
             return
         self.manual_count += 1
-        self.counter.count = min(20, self.counter.count + 1)
+        self.counter.count = min(self.target_cycles, self.counter.count + 1)
         # A manually credited cycle must not also finish the pending automatic sequence.
         self.counter.reset_partial()
         self.writer.add("progress", None, (pose.source_timestamp, time.monotonic() - self.started, self.angle, self.count, "manual_cycle"))
-        if self.count == 20:
+        if self.count >= self.target_cycles:
             self.finish_trial("completed")
         self.update_progress()
 
     def stop_current(self):
-        self.finish_trial("calibration_completed" if self.calibrating else "stopped")
+        self.finish_trial("stopped")
 
     def _can_restart_trial(self):
-        return (not self.closing and self.state in ("countdown", "recording", "finished", "resting")
+        return (not self.closing and not getattr(self, "protocol_error", None)
+                and self.state in ("countdown", "recording", "finished", "resting")
                 and (self.state != "recording" or self.writer is not None)
                 and getattr(self, "_restart_pending", None) is None)
 
@@ -1716,8 +1604,6 @@ class StudyApplication:
     def finish_trial(self, result, update_ui=True):
         if self.state == "countdown":
             self.state = "ready"
-            self.calibrating = False
-            self.range_calibration = None
             if update_ui:
                 self._hide_preparation()
                 self.status_label.set("READY")
@@ -1736,8 +1622,6 @@ class StudyApplication:
         self.observe_ft_quality(snapshot, time.monotonic())
         if self.axis_tracker is not None and (pose_at_stop is None or stopped_at - pose_at_stop.arrival > STALE_SEC):
             self.axis_tracker.break_tracking()
-            if self.calibrating:
-                self.range_calibration.invalidate()
         end_counters = self.bridge.counters()
         self.quality_issues = (["Force bias changed during recording"]
                                if getattr(self, "_force_bias_recording_changed", False) else [])
@@ -1759,33 +1643,7 @@ class StudyApplication:
             self.quality_issues.append("orientation queue overflow")
         if getattr(self, "_force_release_event_drops", 0):
             self.quality_issues.append("force-release event queue overflow")
-        calibration_extra = {}
-        if self.calibrating:
-            calibration_extra["rotation_range_observation"] = {
-                "positive_max_deg": self.range_calibration.positive_max_deg,
-                "negative_max_deg": self.range_calibration.negative_max_deg,
-                "continuous": self.range_calibration.continuous,
-            }
-            if result == "calibration_completed":
-                try:
-                    if self.writer.overflows:
-                        raise ValueError("Samples were lost during the angle test. Repeat it.")
-                    calibration = self.range_calibration.result(self.counter.neutral_deg)
-                    calibration.update(
-                        measured_range_deg=[-calibration["negative_max_deg"], calibration["positive_max_deg"]],
-                        target_range_deg=[-calibration["target_deg"], calibration["target_deg"]],
-                        user_number=self.user.get().strip(), diameter_mm=self.trial.diameter_mm,
-                        task=self.trial.task, axis=self.trial.axis,
-                        rotation_frame="moving_object", started_utc=self.started_utc,
-                        completed_utc=utc_now(), neutral_deg=self.counter.neutral_deg,
-                        recording_path=str(self.trial_path) if self.trial_path else None,
-                        data_recorded=getattr(self.writer, "recording_enabled", True), demo=self.args.demo,
-                    )
-                    calibration_extra["rotation_calibration"] = calibration
-                except ValueError as exc:
-                    result = "calibration_failed"
-                    calibration_extra["calibration_error"] = str(exc)
-        if self.count >= 20 and result in ("stopped", "closed", "interrupted", "terminated"):
+        if self.count >= self.target_cycles and result in ("stopped", "closed", "interrupted", "terminated"):
             result = "completed"
         try:
             notes = self.notes.get().strip()
@@ -1815,13 +1673,11 @@ class StudyApplication:
                                    "notes": notes, "tracking_interruptions": self.tracking_interruptions,
                                    "ft_interruptions": dict(self.ft_interruptions), "ft_stale_at_finish": dict(self.ft_stale),
                                    "quality_issues": self.quality_issues,
-                                   "acquisition_counters_end": end_counters, **calibration_extra})
+                                   "acquisition_counters_end": end_counters})
         self.state = "saving"
         if update_ui:
-            self.status_label.set("FINISHING ANGLE TEST" if self.calibrating else
-                                  "SAVING" if getattr(self.writer, "recording_enabled", True) else "FINISHING PREVIEW")
-            self.notice.set("Finishing angle measurement…" if self.calibrating else
-                            "Finishing CSV writes…" if getattr(self.writer, "recording_enabled", True) else
+            self.status_label.set("SAVING" if getattr(self.writer, "recording_enabled", True) else "FINISHING PREVIEW")
+            self.notice.set("Finishing CSV writes…" if getattr(self.writer, "recording_enabled", True) else
                             "Finishing demo preview…")
             self.set_controls()
 
@@ -1834,27 +1690,6 @@ class StudyApplication:
         self.state = "finished"
         if getattr(self, "_restart_pending", None) is not None:
             self._complete_trial_restart()
-            return
-        if self.calibrating:
-            accepted = (writer.result == "calibration_completed" and not writer.error and not writer.overflows)
-            if accepted:
-                self.calibrations[self.calibration_key()] = deepcopy(writer.metadata["rotation_calibration"])
-                getattr(self, "_target_overrides", {}).pop(self.calibration_key(), None)
-            self._select_trial(self.index)
-            if accepted:
-                calibration = self.current_calibration()
-                self.status_label.set("ANGLE TEST COMPLETE")
-                next_step = ("Complete Force bias in the advisor before starting the measured trial."
-                             if self._requires_trial_force_bias() and not self._trial_force_bias_ready() else
-                             "Press SPACE or Start trial when ready.")
-                self.notice.set(f"Maximum +{calibration['positive_max_deg']:.2f}° / "
-                                f"−{calibration['negative_max_deg']:.2f}°. "
-                                f"This task's measured trials use ±{calibration['target_deg']:.2f}°. "
-                                + next_step)
-            else:
-                self.status_label.set("ANGLE TEST · REPEAT REQUIRED")
-                error = writer.error or writer.metadata.get("calibration_error") or "Angle test cancelled or incomplete."
-                self.notice.set(f"{error} Hold at neutral and start the angle test again.")
             return
         incomplete = [f for f in FINGERS if writer.counts[f] == 0 and not self.sensor4_only]
         incomplete_raw = [f for f in FINGERS if writer.raw_counts[f] == 0 and not self.sensor4_only]
@@ -1875,13 +1710,13 @@ class StudyApplication:
                 issues.append("empty force: " + ", ".join(incomplete))
             if incomplete_raw:
                 issues.append("empty raw F/T: " + ", ".join(incomplete_raw))
-            self.notice.set(f"Saved {self.count}/20 cycles. Review: " + "; ".join(issues) + ".")
+            self.notice.set(f"Saved {self.count}/{self.target_cycles} cycles. Review: " + "; ".join(issues) + ".")
         else:
             self.status_label.set("COMPLETE · SAVED" if writer.result == "completed" else
                                   "DEMO SKIPPED · SAVED" if writer.result == "demo_skipped" else "STOPPED · SAVED")
-            self.notice.set(f"Saved {self.count}/20 cycles with live Sensor 4 tracking; ATI was disabled."
+            self.notice.set(f"Saved {self.count}/{self.target_cycles} cycles with live Sensor 4 tracking; ATI was disabled."
                             if self.sensor4_only else
-                            f"Saved {self.count}/20 cycles and {sum(writer.counts.values()):,} finger-force samples.")
+                            f"Saved {self.count}/{self.target_cycles} cycles and {sum(writer.counts.values()):,} finger-force samples.")
         self.set_controls()
         self.update_progress()
         self._begin_rest()
@@ -1966,17 +1801,12 @@ class StudyApplication:
         w = max(1, c.winfo_width())
         c.create_rectangle(0, 0, w, 12, fill="#E5EEED", outline="")
         if self.count:
-            c.create_rectangle(0, 0, w * self.count / 20, 12, fill=TEAL, outline="")
+            c.create_rectangle(0, 0, w * self.count / self.target_cycles, 12, fill=TEAL, outline="")
 
     def update_progress(self):
-        if self.calibrating:
-            self.count_label.set("ANGLE TEST")
-            self.part_count.configure(text="ANGLE TEST")
-            self.progress["value"] = 0
-            self.draw_progress()
-            return
-        self.count_label.set(f"{self.count} / 20")
-        self.part_count.configure(text=f"{self.count} / 20")
+        self.count_label.set(f"{self.count} / {self.target_cycles}")
+        self.part_count.configure(text=f"{self.count} / {self.target_cycles}")
+        self.progress["maximum"] = self.target_cycles
         self.progress["value"] = self.count
         self.draw_progress()
 
@@ -2022,22 +1852,8 @@ class StudyApplication:
                 self.notice.set(message)
         self.part_instruction.configure(text=self.participant_instruction(now, tracking))
         angle_text = "—" if self.angle is None else f"{self.angle:+.1f}°"
-        if self.calibrating:
-            limits = self.range_calibration
-            angle_label = (f"Angle {angle_text} · Max +{limits.positive_max_deg:.1f}° / "
-                           f"−{limits.negative_max_deg:.1f}° · Target ±{limits.target_deg:.1f}°")
-        elif self.needs_calibration():
-            angle_label = "Target angle will be set by the angle test."
-        elif self.trial.axis:
-            calibration = self.current_calibration() if not self.trial.practice else None
-            target = (self.calibrated_target() if calibration is not None and self.state in ("ready", "finished")
-                      else self.counter.target_deg)
-            target_text = (self.target.get() if self.trial.practice and self.state in ("ready", "finished")
-                           else f"{target:g}")
-            angle_label = (f"Cycle angle  {angle_text}   ·   "
-                           f"Target ±{target_text}°   ·   Neutral ±{self.counter.neutral_deg:g}°")
-        else:
-            angle_label = ""
+        angle_label = (f"Cycle angle  {angle_text}   ·   Neutral ±{self.counter.neutral_deg:g}°"
+                       if self.trial.axis else "")
         self.part_angle.configure(text=angle_label)
         self.axis_motion_label.set(self.axis_motion_text(tracking))
         self.part_axis_motion.configure(text=self.axis_motion_text(tracking, participant=True))
@@ -2104,8 +1920,6 @@ class StudyApplication:
                     report(f"saved {self.writer.path}")
                     if self.writer.overflows:
                         report(f"review data; {self.writer.overflows} samples were dropped by the writer queue.", error=True)
-                elif self.writer.metadata.get("recording_kind") == "rotation_calibration":
-                    report("rotation calibration ended; no data files were written.")
                 else:
                     report("demo preview ended; no data files were written.")
         except Exception as exc:
@@ -2133,14 +1947,20 @@ def parse_args(argv=None):
                         help="Run simulated demo or configured live Sensor 4 test; output is under User_Study_Data/demo/.")
     parser.add_argument("--data-root", type=Path, default=None)
     parser.add_argument("--protocol", type=Path, default=PROJECT_ROOT / "docs/user_study_docs/Trials_lookup.csv")
+    parser.add_argument("--user-assignments", type=Path,
+                        default=PROJECT_ROOT / "docs/user_study_docs/user_set_assignments.json")
+    parser.add_argument("--task-sets", type=Path,
+                        default=PROJECT_ROOT / "docs/user_study_docs/latin_square_design/task_sets.json")
     parser.add_argument("--gui-config", "--rest-config", dest="rest_config", metavar="PATH", type=Path, default=GUI_CONFIG_FILE,
-                        help="GUI configuration: rest durations, practice targets, sensor4 rotation, TF tolerance, and chart limits.")
+                        help="GUI configuration: rest durations, sensor4 rotation, TF tolerance, and chart limits.")
     parser.add_argument("--mesh-dir", type=Path, default=PROJECT_ROOT / "utils/object_meshes",
                         help="Prepared 50mm/80mm GLB models; legacy STL is also supported.")
     parser.add_argument("--timezone", default="America/New_York", help="Timezone for session and trial folder names.")
     args = parser.parse_args(argv)
     args.data_root = (args.data_root or (STUDY_DATA_DIR / "demo" if args.demo else STUDY_DATA_DIR)).expanduser().resolve()
     args.protocol = args.protocol.expanduser().resolve()
+    args.user_assignments = args.user_assignments.expanduser().resolve()
+    args.task_sets = args.task_sets.expanduser().resolve()
     args.rest_config = args.rest_config.expanduser().resolve()
     args.mesh_dir = args.mesh_dir.expanduser().resolve()
     return args

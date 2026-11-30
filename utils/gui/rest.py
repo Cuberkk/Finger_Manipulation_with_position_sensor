@@ -14,12 +14,12 @@ from utils.gui.study_model import TrialSpec
 
 
 _KINDS = ("trials", "tasks", "objects")
-_STUDY_SETTINGS = ("PRACTICE_TARGETS_DEG", "SENSOR4_FROM_OBJECT")
+_STUDY_SETTINGS = ("SENSOR4_FROM_OBJECT",)
 _OPTIONAL_SETTINGS = ("TF_WAIT_TOLERANCE_MS", "FORCE_LIMIT_N", "TORQUE_LIMIT_NMM",
                       "NIDAQ_SAMPLE_RATE_HZ", "LABJACK_SAMPLE_RATE_HZ",
                       "RELEASE_FORCE_THRESHOLD_N", "PICKUP_SEC", "HOLD_NEUTRAL_SEC",
                       "AXIAL_ERROR_THRESHOLD_DEG", "AXIAL_ERROR_MAX_EXCEEDANCE_RATIO",
-                      "DEMO_SENSOR4_ONLY")
+                      "DEMO_SENSOR4_ONLY", "formal_target_cycles", "training_target_cycles")
 DEFAULT_TF_WAIT_TOLERANCE_MS = 500.0
 DEFAULT_FORCE_LIMIT_N = 10.0
 DEFAULT_TORQUE_LIMIT_NMM = 100.0
@@ -30,6 +30,7 @@ DEFAULT_PICKUP_SEC = 10
 DEFAULT_HOLD_NEUTRAL_SEC = 5
 DEFAULT_AXIAL_ERROR_THRESHOLD_DEG = 30.0
 DEFAULT_AXIAL_ERROR_MAX_EXCEEDANCE_RATIO = 0.20
+DEFAULT_TARGET_CYCLES = 20
 
 
 def _whole_seconds(value, name):
@@ -79,7 +80,6 @@ class RestTimes:
 @dataclass(frozen=True)
 class StudySettings:
     rest_times: RestTimes
-    practice_targets_deg: dict[int, float]
     sensor4_from_object: np.ndarray
     tf_wait_tolerance_ms: float = DEFAULT_TF_WAIT_TOLERANCE_MS
     force_limit_n: float = DEFAULT_FORCE_LIMIT_N
@@ -92,6 +92,8 @@ class StudySettings:
     axial_error_threshold_deg: float = DEFAULT_AXIAL_ERROR_THRESHOLD_DEG
     axial_error_max_exceedance_ratio: float = DEFAULT_AXIAL_ERROR_MAX_EXCEEDANCE_RATIO
     demo_sensor4_only: bool = False
+    formal_target_cycles: int = DEFAULT_TARGET_CYCLES
+    training_target_cycles: int = DEFAULT_TARGET_CYCLES
 
 
 def _read_literal_settings(path: str | Path) -> dict:
@@ -151,29 +153,6 @@ def load_rest_times(path: str | Path) -> RestTimes:
     return _rest_times_from_values(_read_literal_settings(path))
 
 
-def _practice_targets(value) -> dict[int, float]:
-    name = "PRACTICE_TARGETS_DEG"
-    if not isinstance(value, dict):
-        raise ValueError(f"{name} must be a diameter-to-angle dictionary.")
-    targets = {}
-    for diameter, target in value.items():
-        if isinstance(diameter, bool) or not isinstance(diameter, int) or diameter <= 0:
-            raise ValueError(f"{name} diameter keys must be positive integers in millimetres.")
-        if isinstance(target, bool) or not isinstance(target, (int, float)):
-            raise ValueError(f"{name}[{diameter}] must be a finite, positive angle in degrees.")
-        try:
-            target = float(target)
-        except (ValueError, OverflowError) as exc:
-            raise ValueError(f"{name}[{diameter}] must be a finite, positive angle in degrees.") from exc
-        if not math.isfinite(target) or target <= 0:
-            raise ValueError(f"{name}[{diameter}] must be a finite, positive angle in degrees.")
-        targets[diameter] = target
-    missing = {50, 80} - targets.keys()
-    if missing:
-        raise ValueError(f"{name} is missing object diameters: " + ", ".join(map(str, sorted(missing))) + ".")
-    return targets
-
-
 def _sensor4_from_object(value) -> np.ndarray:
     name = "SENSOR4_FROM_OBJECT"
     if (not isinstance(value, (list, tuple)) or len(value) != 3
@@ -223,6 +202,12 @@ def _positive_setting(value, name: str) -> float:
     return limit
 
 
+def _positive_integer_setting(value, name: str) -> int:
+    if type(value) is not int or value <= 0:
+        raise ValueError(f"{name} must be a positive integer.")
+    return value
+
+
 def _bounded_setting(value, name: str, maximum: float) -> float:
     message = f"{name} must be a finite number between 0 and {maximum:g}, inclusive."
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -239,7 +224,7 @@ def _bounded_setting(value, name: str, maximum: float) -> float:
 def load_study_settings(path: str | Path) -> StudySettings:
     """Load literal study, acquisition, timing, quality and display settings.
 
-    Existing files with rest, targets and mounting retain optional defaults.
+    Files with rest and mounting settings retain optional defaults.
     The configuration file is parsed without executing Python code.
     """
     values = _read_literal_settings(path)
@@ -250,7 +235,6 @@ def load_study_settings(path: str | Path) -> StudySettings:
         raise ValueError("Missing study settings: " + ", ".join(sorted(missing)) + ".")
     return StudySettings(
         rest_times=_rest_times_from_values(values),
-        practice_targets_deg=_practice_targets(values["PRACTICE_TARGETS_DEG"]),
         sensor4_from_object=_sensor4_from_object(values["SENSOR4_FROM_OBJECT"]),
         tf_wait_tolerance_ms=_tf_wait_tolerance_ms(
             values.get("TF_WAIT_TOLERANCE_MS", DEFAULT_TF_WAIT_TOLERANCE_MS)),
@@ -276,6 +260,10 @@ def load_study_settings(path: str | Path) -> StudySettings:
             values.get("AXIAL_ERROR_MAX_EXCEEDANCE_RATIO", DEFAULT_AXIAL_ERROR_MAX_EXCEEDANCE_RATIO),
             "AXIAL_ERROR_MAX_EXCEEDANCE_RATIO", 1),
         demo_sensor4_only=values.get("DEMO_SENSOR4_ONLY", False),
+        formal_target_cycles=_positive_integer_setting(
+            values.get("formal_target_cycles", DEFAULT_TARGET_CYCLES), "formal_target_cycles"),
+        training_target_cycles=_positive_integer_setting(
+            values.get("training_target_cycles", DEFAULT_TARGET_CYCLES), "training_target_cycles"),
     )
 
 

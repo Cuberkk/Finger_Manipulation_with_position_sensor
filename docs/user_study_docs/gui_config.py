@@ -4,13 +4,18 @@
 # Sensor 4 testing disables ATI bias/release checks. Ignored without --demo.
 DEMO_SENSOR4_ONLY = True
 
+# Successful cycles required for measured and practice trials, respectively.
+# Use positive integers. Restart the GUI after edits.
+training_target_cycles = 20
+formal_target_cycles = 5
+
 # Rest time between trials, tasks, and objects, in seconds.
 # Use finite nonnegative numbers; 0 skips rest and fractional seconds round up.
 trials = 60
 tasks = 120
 objects = 300
 
-# Preparation durations in seconds, before every trial and angle test.
+# Preparation durations in seconds, before every trial.
 # Use finite positive numbers; fractional seconds round up. Restart the GUI.
 PICKUP_SEC = 10
 HOLD_NEUTRAL_SEC = 5
@@ -42,11 +47,6 @@ AXIAL_ERROR_MAX_EXCEEDANCE_RATIO = 0.4
 # Force is N; torque is N*mm. Each limit must be a finite positive number.
 FORCE_LIMIT_N = 10.0
 TORQUE_LIMIT_NMM = 100.0
-
-# Practice targets and upper bounds for calibrated trial targets, in degrees.
-# Keys are object diameters in millimetres. Measured targets use the smaller of
-# both measured directional limits and the configured bound for that diameter.
-PRACTICE_TARGETS_DEG = {50: 20, 80: 10}
 
 # v_sensor4 = SENSOR4_FROM_OBJECT @ v_object.
 # 0.8660254037844386 is sqrt(3) / 2; keep matrix entries as numeric literals.
