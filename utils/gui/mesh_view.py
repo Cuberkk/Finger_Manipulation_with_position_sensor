@@ -2,7 +2,7 @@
 
 Model coordinates are kept in their original XYZ order.  ``set_pose`` takes the
 rotation from those local axes into the caller's reference frame.  Centering,
-uniform display scaling, and the fixed viewing camera are separate operations.
+uniform display scaling, fixed display rotation, and the viewing camera are separate operations.
 The original model origin remains the pose pivot and the reference-axis origin.
 """
 from __future__ import annotations
@@ -14,14 +14,17 @@ import tkinter as tk
 
 import numpy as np
 
+from utils.paths import PROJECT_ROOT
 
 from .mesh_repair import MAX_DISPLAY_FACES, load_stl, repair_normals
 from .glb_mesh import load_glb
 
 BACKGROUND = "#FFFFFF"
 AXIS_COLORS = {"x": "#BB3445", "y": "#197D58", "z": "#2464BD"}
-TARGET_COLOR = "#A96300"
 MODEL_SCALE_FACTOR = 1.30
+ONSHAPE_SRGB_MESHES = frozenset(
+    PROJECT_ROOT / "utils" / "object_meshes" / name for name in ("50mm.glb", "80mm.glb")
+)
 
 
 @dataclass(frozen=True)
@@ -141,10 +144,12 @@ class MeshView(tk.Canvas):
     ``rotation`` maps model-local vectors to the caller's reference coordinates.
     ``None`` holds the last supplied rotation; ``tracking=False`` labels that
     hold explicitly.  Target axes accept x/y/z, or roll/pitch/yaw aliases.
+    ``display_initial_rotation`` affects only rendering of the model and guides.
     ``error`` is None on success and a readable string on mesh/pose failures.
     """
 
-    def __init__(self, master, mesh_dir: Path, **kwargs):
+    def __init__(self, master, mesh_dir: Path, *, display_initial_rotation: np.ndarray | None = None,
+                 **kwargs):
         kwargs.setdefault("background", BACKGROUND)
         kwargs.setdefault("highlightthickness", 0)
         kwargs.setdefault("width", 560)
@@ -159,6 +164,8 @@ class MeshView(tk.Canvas):
         self._font_scale = 1.0
         self.geometry: MeshGeometry | None = None
         self._rotation = np.eye(3)
+        self._display_initial_rotation = (np.eye(3) if display_initial_rotation is None else
+                                          display_initial_rotation.copy())
         self._camera = camera_matrix()
         self._target_axis = None
         self._tracking = False
@@ -169,7 +176,7 @@ class MeshView(tk.Canvas):
         self._palette = [self._surface_color(level / 63) for level in range(64)]
         self._material_palettes = None
         self._face_palette = None
-        self._cue = self.create_line(0, 0, 1, 1, fill=TARGET_COLOR, width=4,
+        self._cue = self.create_line(0, 0, 1, 1, width=4,
                                      arrow=tk.LAST, arrowshape=(16, 20, 7), state=tk.HIDDEN)
         self._axis_lines = {axis: self.create_line(
             0, 0, 1, 1, fill=color, width=4, arrow=tk.LAST, arrowshape=(13, 17, 6)
@@ -204,6 +211,12 @@ class MeshView(tk.Canvas):
                 self._material_palettes = self._face_palette = None
             else:
                 colors, self._face_palette = np.unique(self.geometry.face_colors, axis=0, return_inverse=True)
+                if self.source_path in ONSHAPE_SRGB_MESHES:
+                    # These Onshape exports stored sRGB values in the linear color field.
+                    srgb = colors[:, :3]
+                    colors[:, :3] = np.where(
+                        srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4,
+                    )
                 self._material_palettes = [material_palette(color) for color in colors]
             self._mesh_error = None
         except (OSError, ValueError) as exc:
@@ -286,7 +299,7 @@ class MeshView(tk.Canvas):
         source_radius = float(np.linalg.norm(mesh.vertices - mesh.origin, axis=1).max())
         fit_radius = max(source_radius, mesh.radius * 1.4) + float(np.linalg.norm(mesh.origin))
         scale = MODEL_SCALE_FACTOR * max(1.0, min(width * .44, height * .43)) / fit_radius
-        transform = self._camera @ self._rotation
+        transform = self._camera @ self._display_initial_rotation @ self._rotation
         camera_vertices = (mesh.vertices - mesh.origin) @ transform.T + mesh.origin @ self._camera.T
         projected = camera_vertices[:, :2] * [scale, -scale] + center
         corners = projected[mesh.faces]
@@ -338,13 +351,13 @@ class MeshView(tk.Canvas):
             state = tk.NORMAL if self._target_axis is None or selected else tk.HIDDEN
             self.coords(self._axis_lines[axis], *coordinates.ravel())
             self.itemconfigure(self._axis_lines[axis], state=state,
-                               fill=TARGET_COLOR if selected else AXIS_COLORS[axis],
+                               fill=AXIS_COLORS[axis],
                                width=(8 if selected else 4) * s,
                                arrowshape=tuple(value * s for value in ((18, 22, 8) if selected else (13, 17, 6))))
             label_point = self._project([origin + direction * radius * 1.32], transform, center, scale)[0]
             self.coords(self._axis_labels[axis], *label_point)
             self.itemconfigure(self._axis_labels[axis], state=state,
-                               fill=TARGET_COLOR if selected else AXIS_COLORS[axis])
+                               fill=AXIS_COLORS[axis])
         projected_origin = self._project([origin], transform, center, scale)[0]
         marker_radius = 3.5 * s
         self.coords(self._origin_marker, *(projected_origin - marker_radius), *(projected_origin + marker_radius))
@@ -359,5 +372,5 @@ class MeshView(tk.Canvas):
         angles = np.linspace(np.deg2rad(20), np.deg2rad(325), 55)
         ring = origin + radius * 0.92 * (np.cos(angles[:, None]) * basis_a + np.sin(angles[:, None]) * basis_b)
         self.coords(self._cue, *self._project(ring, transform, center, scale).ravel())
-        self.itemconfigure(self._cue, state=tk.NORMAL, width=4 * s,
+        self.itemconfigure(self._cue, state=tk.NORMAL, fill=AXIS_COLORS[self._target_axis], width=4 * s,
                            arrowshape=tuple(value * s for value in (16, 20, 7)))

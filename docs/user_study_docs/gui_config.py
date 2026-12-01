@@ -2,7 +2,7 @@
 # This file is read without execution. Restart the affected process after edits.
 # With --demo: True uses live Sensor 4 TF only; False simulates all sensors.
 # Sensor 4 testing disables ATI bias/release checks. Ignored without --demo.
-DEMO_SENSOR4_ONLY = True
+DEMO_SENSOR4_ONLY = False
 
 # Successful cycles required for measured and practice trials, respectively.
 # Use positive integers. Restart the GUI after edits.
@@ -48,10 +48,30 @@ AXIAL_ERROR_MAX_EXCEEDANCE_RATIO = 0.4
 FORCE_LIMIT_N = 10.0
 TORQUE_LIMIT_NMM = 100.0
 
+# Platform reference used by the three finger frame bias buttons.
+# v_base = FINGER_FRAME_BIAS_BASE_FROM_FINGER @ v_finger at calibration.
+# Use a proper 3 by 3 rotation matrix. Restart ATI_processing_node after edits.
+# Without finger frame bias, sensor-to-finger offsets default to identity.
+FINGER_FRAME_BIAS_BASE_FROM_FINGER = [
+    [0.0, -1.0, 0.0],
+    [1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0],
+]
+
 # v_sensor4 = SENSOR4_FROM_OBJECT @ v_object.
 # 0.8660254037844386 is sqrt(3) / 2; keep matrix entries as numeric literals.
 SENSOR4_FROM_OBJECT = [
     [-0.5, 0.8660254037844386, 0.0],
     [0.8660254037844386, 0.5, 0.0],
     [0.0, 0.0, -1.0],
+]
+
+# Display-only rotation for both object sizes; restart the GUI after edits.
+# Rendering uses camera @ DISPLAY_INITIAL_ROTATION @ live_rotation about the model origin.
+# The mesh and task guides rotate together; axis error and accumulated angle are unchanged.
+# Use a proper 3 by 3 rotation matrix with literal numeric entries; identity adds no rotation.
+DISPLAY_INITIAL_ROTATION = [
+    [0.0, 1.0, 0.0],
+    [-1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0],
 ]

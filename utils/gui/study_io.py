@@ -37,6 +37,9 @@ FORCE_BIAS_SERVICE = "/ERIE_Manipulation/force/rebias"
 FORCE_BIAS_STATUS_TOPIC = "/ERIE_Manipulation/force/processing_status"
 FORCE_BIAS_STATUS_MAX_AGE = 2.0
 FORCE_BIAS_ACK_TIMEOUT = 3.0
+FINGER_FRAME_BIAS_SERVICES = {
+    finger: f"/ERIE_Manipulation/force/frame_bias_s{sensor}" for finger, sensor in SENSORS.items()
+}
 
 
 def utc_now():
@@ -67,6 +70,28 @@ def _bias_metadata(value):
     return json.loads(json.dumps(value, allow_nan=False))
 
 
+def _finger_frame_records(values):
+    if values is None:
+        return None
+    if not isinstance(values, dict) or set(values) != {"1", "2", "3"}:
+        raise ValueError("Finger frame status must describe all three sensors.")
+    for finger, sensor in SENSORS.items():
+        frame = values[str(sensor)]
+        if frame is None:
+            continue
+        if (not isinstance(frame, dict) or frame.get("sensor_frame") != f"sensor{sensor}"
+                or frame.get("finger_frame") != finger
+                or type(frame.get("generation")) is not int or frame["generation"] < 0
+                or frame.get("translation_m") != [0.0, 0.0, 0.0]):
+            raise ValueError("Invalid finger frame identity or translation.")
+        rotation = np.asarray(frame.get("finger_from_sensor"), dtype=float)
+        if (rotation.shape != (3, 3) or not np.isfinite(rotation).all()
+                or not np.allclose(rotation.T @ rotation, np.eye(3), atol=1e-6, rtol=0)
+                or not math.isclose(float(np.linalg.det(rotation)), 1., abs_tol=1e-6)):
+            raise ValueError("Finger frame offset must be a proper rotation.")
+    return _bias_metadata(values)
+
+
 def force_bias_record(snapshot):
     """Capture an archival copy of the active, freshly confirmed sensor offsets."""
     if (not isinstance(snapshot, dict) or not snapshot.get("available")
@@ -88,6 +113,7 @@ def force_bias_record(snapshot):
         "fields": list(FT_HEADER[1:]), "units": {"force": "N", "torque": "N·mm"},
         "coordinate_frame": "ati_sensor", "sensors": dict(SENSORS),
         "correction": "corrected = uncorrected - bias",
+        "finger_frames": _finger_frame_records(snapshot.get("finger_frames")),
     }
 
 
@@ -517,6 +543,14 @@ class ROSBridge:
         self._force_bias_uncertain = False
         self._force_bias_error = None
         self._force_bias_future = None  # Accessed only by the ROS worker.
+        self._finger_frame_services_ready = False
+        self._finger_frame_pending = None
+        self._finger_frame_queued = False
+        self._finger_frame_baseline = None
+        self._finger_frame_sent_at = None
+        self._finger_frame_error = None
+        self._finger_frame_future = None
+        self._finger_frame_client = None
         self.thread = threading.Thread(target=self._run, daemon=True, name="study-ros")
         self.thread.start()
 
@@ -634,7 +668,8 @@ class ROSBridge:
                 fingers[finger] = {"value": self.values[key], "arrival": self.times[key], "rate": rate}
             return {"fingers": fingers, "pose": self.pose, "pose_drops": self.pose_drops,
                     "force_release_events_supported": True,
-                    "error": self.error, "force_bias": self._force_bias_snapshot_locked(time.monotonic())}
+                    "error": self.error, "force_bias": self._force_bias_snapshot_locked(time.monotonic()),
+                    "finger_frame_bias": self._finger_frame_snapshot_locked(time.monotonic())}
 
     def force_history_snapshot(self, now=None):
         """Copy the rolling plot history separately from frequent status reads."""
@@ -689,13 +724,111 @@ class ROSBridge:
                 "sample_counts": dict(status["sample_counts"]) if status else {},
                 "biases": deepcopy(status["biases"]) if status else None,
                 "bias_metadata": deepcopy(status["bias_metadata"]) if status else None,
+                "finger_frames": deepcopy(status.get("finger_frames")) if status else None,
                 "last_error": error, "message": message}
+
+    def _finger_frame_snapshot_locked(self, now):
+        status = self._force_bias_status
+        fresh = (status is not None and self._force_bias_arrival is not None
+                 and 0 <= now - self._force_bias_arrival <= FORCE_BIAS_STATUS_MAX_AGE)
+        return {
+            "available": bool(not self.demo and not self.stop_event.is_set() and fresh
+                              and status.get("finger_frames") is not None
+                              and self._finger_frame_services_ready),
+            "pending": self._finger_frame_pending,
+            "frames": deepcopy(status.get("finger_frames")) if status else None,
+            "last_error": self._finger_frame_error,
+        }
+
+    def request_finger_frame_bias(self, finger):
+        """Queue one platform-pose capture without calling ROS on Tk's thread."""
+        with self.lock:
+            status = self._finger_frame_snapshot_locked(time.monotonic())
+            force_bias = self._force_bias_snapshot_locked(time.monotonic())
+            if (finger not in SENSORS or not status["available"] or status["pending"]
+                    or force_bias["pending"] or force_bias["busy"] or self.writer is not None):
+                return False
+            frame = status["frames"][str(SENSORS[finger])]
+            self._finger_frame_baseline = (self._force_bias_status["processor_id"],
+                                           frame["generation"] if frame else 0)
+            self._finger_frame_pending, self._finger_frame_queued = finger, True
+            self._finger_frame_error = self._finger_frame_sent_at = None
+            return True
+
+    def _resolve_finger_frame_bias_locked(self):
+        if not self._finger_frame_pending:
+            return
+        processor, generation = self._finger_frame_baseline
+        status = self._force_bias_status
+        if status["processor_id"] != processor:
+            self._finger_frame_pending = None
+            self._finger_frame_queued = False
+            self._finger_frame_error = "Force processor restarted; repeat finger frame bias."
+            return
+        frames = status.get("finger_frames")
+        frame = frames.get(str(SENSORS[self._finger_frame_pending])) if frames else None
+        if self._finger_frame_sent_at is not None and frame and frame["generation"] > generation:
+            self.events.put(("info", f"{self._finger_frame_pending.title()} frame bias complete."))
+            self._finger_frame_pending = None
+            self._finger_frame_error = None
+
+    def _cancel_finger_frame_future(self):
+        future, client = self._finger_frame_future, self._finger_frame_client
+        self._finger_frame_future = self._finger_frame_client = None
+        if future is not None:
+            client.remove_pending_request(future)
+            future.cancel()
+
+    def _poll_finger_frame_bias(self, clients, request_factory, now=None):
+        now = time.monotonic() if now is None else now
+        ready = all(client.service_is_ready() for client in clients.values())
+        with self.lock:
+            self._finger_frame_services_ready = ready
+            finger, queued = self._finger_frame_pending, self._finger_frame_queued
+            self._finger_frame_queued = False
+            if queued:
+                status = self._finger_frame_snapshot_locked(now)
+                if (not status["available"] or self.writer is not None
+                        or self._force_bias_snapshot_locked(now)["busy"]):
+                    self._finger_frame_pending = None
+                    self._finger_frame_error = "Finger frame bias was not sent; check the processor and retry."
+                    queued = False
+                else:
+                    self._finger_frame_sent_at = now
+        if finger is None or queued:
+            self._cancel_finger_frame_future()
+        if queued:
+            client = clients[finger]
+            try:
+                self._finger_frame_future = client.call_async(request_factory())
+                self._finger_frame_client = client
+            except Exception as exc:
+                with self.lock:
+                    self._finger_frame_pending = None
+                    self._finger_frame_error = f"Finger frame bias request failed: {exc}"
+                return
+        future = self._finger_frame_future
+        if future is not None and future.done():
+            self._finger_frame_future = self._finger_frame_client = None
+            try:
+                response = future.result()
+                with self.lock:
+                    if self._finger_frame_pending and not response.success:
+                        self._finger_frame_pending = None
+                        self._finger_frame_error = response.message or "Finger frame bias failed."
+            except Exception as exc:
+                with self.lock:
+                    self._finger_frame_error = f"Finger frame response lost: {exc}. Waiting for processing status."
+        with self.lock:
+            if (self._finger_frame_pending and self._finger_frame_sent_at is not None
+                    and now - self._finger_frame_sent_at > FORCE_BIAS_ACK_TIMEOUT):
+                self._finger_frame_error = "Finger frame confirmation delayed; waiting for processing status."
 
     def request_force_bias(self):
         """Queue a tare without calling ROS from Tk's thread or blocking it."""
         with self.lock:
             status = self._force_bias_snapshot_locked(time.monotonic())
-            if (not status["available"] or status["pending"] or status["busy"]
+            if (not status["available"] or status["pending"] or status["busy"] or self._finger_frame_pending
                     or self.writer is not None):
                 return False
             self._force_bias_pending = self._force_bias_queued = True
@@ -732,6 +865,7 @@ class ROSBridge:
             raise ValueError("Invalid force-bias error")
         return {**status, "sample_counts": dict(counts), "last_error": status.get("last_error"),
                 "biases": _bias_vectors(status.get("biases")),
+                "finger_frames": _finger_frame_records(status.get("finger_frames")),
                 "bias_metadata": _bias_metadata(status.get("bias_metadata"))}
 
     def sample_force_bias_status(self, data, arrival=None):
@@ -758,6 +892,7 @@ class ROSBridge:
             self._force_bias_status = status
             self._force_bias_arrival = arrival
             self._resolve_force_bias_locked(arrival)
+            self._resolve_finger_frame_bias_locked()
         return True
 
     def _resolve_force_bias_locked(self, now=None):
@@ -911,14 +1046,16 @@ class ROSBridge:
         baseline = normalize_quaternion([0, 0, 0, 1] if baseline is None else baseline)
         with self.lock:
             bias_status = self._force_bias_snapshot_locked(time.monotonic())
+            if self._finger_frame_pending:
+                raise ValueError("Wait for finger frame bias confirmation before starting a recording.")
             if bias_status["pending"] or bias_status["busy"]:
                 raise ValueError("Wait for force bias to finish before starting a recording.")
             if expected_bias is not None and not self.demo:
                 current = force_bias_record(bias_status)
                 if (not isinstance(expected_bias, dict)
                         or any(current[field] != expected_bias.get(field)
-                               for field in ("processor_id", "generation", "request_id", "biases"))):
-                    raise ValueError("Force bias changed before recording started; retry to capture the current offsets.")
+                               for field in ("processor_id", "generation", "request_id", "biases", "finger_frames"))):
+                    raise ValueError("Force bias or finger frame calibration changed before recording started; retry to capture the current offsets.")
             self.poses.clear()
             self.writer = writer
             self._force_release_events.clear()
@@ -990,6 +1127,7 @@ class ROSBridge:
             self._run_demo()
             return
         context = node = executor = bias_client = None
+        frame_clients = {}
         external_shutdown = ()
         try:
             import rclpy
@@ -1021,6 +1159,8 @@ class ROSBridge:
                     String, FORCE_BIAS_STATUS_TOPIC,
                     lambda message: self.sample_force_bias_status(message.data), 10))
                 bias_client = node.create_client(Trigger, FORCE_BIAS_SERVICE)
+                frame_clients = {finger: node.create_client(Trigger, service)
+                                 for finger, service in FINGER_FRAME_BIAS_SERVICES.items()}
             buffer = tf2_ros.Buffer()
             listener = tf2_ros.TransformListener(buffer, node, spin_thread=False)
             last_stamp = None
@@ -1047,6 +1187,7 @@ class ROSBridge:
                 executor.spin_once(timeout_sec=.05)
                 if bias_client is not None:
                     self._poll_force_bias(bias_client, Trigger.Request)
+                    self._poll_finger_frame_bias(frame_clients, Trigger.Request)
         except external_shutdown:
             # Context shutdown is a normal way for the executor to stop.
             pass
@@ -1057,9 +1198,13 @@ class ROSBridge:
             with self.lock:
                 self._force_bias_service_ready = False
                 self._force_bias_pending = self._force_bias_queued = False
+                self._finger_frame_services_ready = False
+                self._finger_frame_pending = None
+                self._finger_frame_queued = False
             # Attempt every cleanup even if a preceding resource reports an
             # error. In particular, a node failure must not strand its context.
             for name, resource, close in (
+                ("finger-frame request", self, lambda value: value._cancel_finger_frame_future()),
                 ("force-bias request", bias_client, self._cancel_force_bias_future),
                 ("executor", executor, lambda value: value.shutdown()),
                 ("node", node, lambda value: value.destroy_node()),

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 import operator
 from pathlib import Path
@@ -19,7 +19,8 @@ _OPTIONAL_SETTINGS = ("TF_WAIT_TOLERANCE_MS", "FORCE_LIMIT_N", "TORQUE_LIMIT_NMM
                       "NIDAQ_SAMPLE_RATE_HZ", "LABJACK_SAMPLE_RATE_HZ",
                       "RELEASE_FORCE_THRESHOLD_N", "PICKUP_SEC", "HOLD_NEUTRAL_SEC",
                       "AXIAL_ERROR_THRESHOLD_DEG", "AXIAL_ERROR_MAX_EXCEEDANCE_RATIO",
-                      "DEMO_SENSOR4_ONLY", "formal_target_cycles", "training_target_cycles")
+                      "DEMO_SENSOR4_ONLY", "formal_target_cycles", "training_target_cycles",
+                      "DISPLAY_INITIAL_ROTATION", "FINGER_FRAME_BIAS_BASE_FROM_FINGER")
 DEFAULT_TF_WAIT_TOLERANCE_MS = 500.0
 DEFAULT_FORCE_LIMIT_N = 10.0
 DEFAULT_TORQUE_LIMIT_NMM = 100.0
@@ -31,6 +32,7 @@ DEFAULT_HOLD_NEUTRAL_SEC = 5
 DEFAULT_AXIAL_ERROR_THRESHOLD_DEG = 30.0
 DEFAULT_AXIAL_ERROR_MAX_EXCEEDANCE_RATIO = 0.20
 DEFAULT_TARGET_CYCLES = 20
+DEFAULT_FINGER_FRAME_BIAS_BASE_FROM_FINGER = ((0., -1., 0.), (1., 0., 0.), (0., 0., 1.))
 
 
 def _whole_seconds(value, name):
@@ -94,6 +96,9 @@ class StudySettings:
     demo_sensor4_only: bool = False
     formal_target_cycles: int = DEFAULT_TARGET_CYCLES
     training_target_cycles: int = DEFAULT_TARGET_CYCLES
+    display_initial_rotation: np.ndarray = field(default_factory=lambda: np.eye(3))
+    finger_frame_bias_base_from_finger: np.ndarray = field(
+        default_factory=lambda: np.array(DEFAULT_FINGER_FRAME_BIAS_BASE_FROM_FINGER))
 
 
 def _read_literal_settings(path: str | Path) -> dict:
@@ -153,8 +158,7 @@ def load_rest_times(path: str | Path) -> RestTimes:
     return _rest_times_from_values(_read_literal_settings(path))
 
 
-def _sensor4_from_object(value) -> np.ndarray:
-    name = "SENSOR4_FROM_OBJECT"
+def _rotation_setting(value, name: str) -> np.ndarray:
     if (not isinstance(value, (list, tuple)) or len(value) != 3
             or any(not isinstance(row, (list, tuple)) or len(row) != 3 for row in value)):
         raise ValueError(f"{name} must be a 3 by 3 rotation matrix.")
@@ -235,7 +239,12 @@ def load_study_settings(path: str | Path) -> StudySettings:
         raise ValueError("Missing study settings: " + ", ".join(sorted(missing)) + ".")
     return StudySettings(
         rest_times=_rest_times_from_values(values),
-        sensor4_from_object=_sensor4_from_object(values["SENSOR4_FROM_OBJECT"]),
+        sensor4_from_object=_rotation_setting(values["SENSOR4_FROM_OBJECT"], "SENSOR4_FROM_OBJECT"),
+        display_initial_rotation=_rotation_setting(
+            values.get("DISPLAY_INITIAL_ROTATION", np.eye(3).tolist()), "DISPLAY_INITIAL_ROTATION"),
+        finger_frame_bias_base_from_finger=_rotation_setting(
+            values.get("FINGER_FRAME_BIAS_BASE_FROM_FINGER", DEFAULT_FINGER_FRAME_BIAS_BASE_FROM_FINGER),
+            "FINGER_FRAME_BIAS_BASE_FROM_FINGER"),
         tf_wait_tolerance_ms=_tf_wait_tolerance_ms(
             values.get("TF_WAIT_TOLERANCE_MS", DEFAULT_TF_WAIT_TOLERANCE_MS)),
         force_limit_n=_positive_setting(

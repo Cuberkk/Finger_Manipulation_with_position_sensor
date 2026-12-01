@@ -294,6 +294,17 @@ measured recording begins, so stopping and retrying requires another bias;
 cancelling only the preparation countdown does not consume it. Selecting a
 different trial or participant requires bias for that selection. Practice retains the existing active-offset checks; demo mode has no hardware
 bias requirement. The gate rechecks the active bias after the countdown before recording.
+The same per-trial rule applies to all three **finger frame bias** buttons.
+Before each live measured trial, the advisor must complete a new **Thumb frame
+bias**, **Index frame bias**, and **Middle frame bias**, as well as **Force bias**.
+The four calibrations can be completed in any order, including during rest for
+the upcoming trial. Startup identity offsets, previous-trial calibrations, and
+external frame calibrations cannot unlock a trial. Advisor Start and participant
+Space both wait for confirmed results, even when the force-stream requirement
+is unchecked. All approvals are consumed when recording starts. Cancelling only
+the countdown retains them; stopping and retrying a recorded trial requires
+all four calibrations again. Practice and demo keep their existing exemptions.
+
 Demo mode displays the button disabled and never sends a hardware request. The
 GUI controls an independently running central processor; start it as described
 above. It does not start acquisition nodes or the processor automatically.
@@ -883,61 +894,75 @@ The notebooks currently build paths for the standalone recorders' `data/user_{nu
 In the single-trial PCA routines, combined force and torque data is normalized with `StandardScaler` before PCA. Force-only analysis leaves scaling disabled to preserve the physical magnitude relationships.
 
 ## Finger Force to Finger Position Frame Calculations
+
 Finger-frame transformations for all three fingers are implemented in
 [ATI_processing_node.py](utils/publishers/ATI_processing_node.py).
 [NIDAQ_ATI_publisher.py](utils/publishers/NIDAQ_ATI_publisher.py) acquires sensors
 1 and 2; [Labjack_ATI_publisher.py](utils/publishers/Labjack_ATI_publisher.py)
 acquires sensor 3. Neither acquisition node applies these transformations.
-<b><i><p style= "font-size: 16px;" > Finger Force 1 to Finger  Postion 1 Rotations: </b> </br>
-</i> <p style= "font-size: 13px;" > 
-<b>F<sub>finger<sub>1</sub></sub></b>
-=(
-R<sup>T</sup><sub>base←finger<sub>1</sub></sub>
-R<sub>base←obj</sub>
-R<sub>force<sub>2</sub>'←force<sub>1</sub>'</sub>(120°)
-R<sub>object←force<sub>1</sub>'</sub>
-R<sub>force<sub>1</sub>'←force<sub>1</sub></sub>(48°)
-)
-F<sub>force<sub>1</sub></sub>
-<b><i><p style= "font-size: 16px;" > Finger Force 2 to Finger Position 2 Rotations:</b> </br>
-</i><p style= "font-size: 13px;" > 
-<i><b>F<sub>finger<sub>2</sub></sub></b>
-=(
-R<sup>T</sup><sub>base←finger<sub>2</sub></sub>
-R<sub>base←obj</sub>
-R<sub>force<sub>2</sub>'←force<sub>2</sub>'</sub>(0°)
-R<sub>object←force<sub>2</sub>'</sub>
-R<sub>force<sub>2</sub>'←force<sub>2</sub></sub>(48°)
-)
-F<sub>force<sub>2</sub></sub> </i>
-<b> <i> <p style= "font-size: 16px;" > Finger Force 3 to Finger Position 3 Rotations: </b>
-</i> <p style= "font-size: 13px;" > 
-    <li> Case 1: Includes R<sub>x</sub>(180°) to account for large polhemus sensor </br> </li>
 
-</i> <p style= "font-size: 13px;" > 
-<i><b>F<sub>finger<sub>3</sub></sub></b>
-=(
-R<sub>x</sub>(180°)
-R<sup>T</sup><sub>base←finger<sub>3</sub></sub>
-R<sub>base←obj</sub>
-R<sub>force<sub>2</sub>'←force<sub>3</sub>'</sub>(-120°)
-R<sub>object←force<sub>3</sub>'</sub>
-R<sub>force<sub>3</sub>'←force<sub>3</sub></sub>(48°)
-)
-F<sub>force<sub>3</sub></sub> </i>
+The force chain is `ATI_i -> sensor4 -> sensor_i -> finger`, with zero
+translation between each finger sensor and its calibrated finger frame.
 
-<li> Case 2:Without R<sub>x</sub>(180°) </br>
+To calibrate finger axes, place each finger flat on the platform in the reference
+orientation and click its advisor button: **Thumb frame bias**, **Index frame
+bias**, or **Middle frame bias**. The platform reference `M` is configured by
+`FINGER_FRAME_BIAS_BASE_FROM_FINGER` in
+[gui_config.py](docs/user_study_docs/gui_config.py), mapping finger axes into
+`polhemus_base`. Its default is `[[0, -1, 0], [1, 0, 0], [0, 0, 1]]`.
+Use a finite, orthogonal 3 by 3 matrix with determinant +1, and restart
+`ATI_processing_node` after editing it. At the button press, the processor captures a fresh
+`R_base_sensor` and stores the fixed offset `C_i = M.T @ R_base_sensor`.
+The frame bias buttons are disabled during preparation, recording, saving,
+force zeroing, another frame request, and demo mode. Missing or stale tracking
+rejects the request and preserves the previous offset.
 
-</i> <p style= "font-size: 13px;" > 
-<i><b>F<sub>finger<sub>3</sub></sub></b>
-=(
-R<sup>T</sup><sub>base←finger<sub>3</sub></sub>
-R<sub>base←obj</sub>
-R<sub>force<sub>2</sub>'←force<sub>3</sub>'</sub>(-120°)
-R<sub>object←force<sub>3</sub>'</sub>
-R<sub>force<sub>3</sub>'←force<sub>3</sub></sub>(48°)
-)
-F<sub>force<sub>3</sub></sub> </i>
+For each source-time force sample, the processor applies
+`F_finger = C_i @ R_base_sensor(t).T @ R_base_sensor4(t) @ R_sensor4_ATI_i @ (F_ATI_i - bias_i)`.
+`R_sensor4_ATI_i` retains the installed ATI geometry from
+`ati_to_object_rotation()`. The same calibration procedure handles all three
+finger sensors, without a separate hardcoded index-finger flip. Raw ATI force
+and torque remain in their acquisition frame; processed outputs contain only
+`Fx, Fy, Fz, source_timestamp_sec` in the calibrated finger axes.
+
+Finger frame offsets default to identity and all three TF
+children are published at startup, aligned with their sensor parents. Force
+output can proceed without finger frame bias once force zeroing is ready;
+starting a live measured GUI trial still requires fresh advisor frame biases
+for all three fingers. Advisor status shows `new bias required` for each finger
+until its upcoming-trial calibration is confirmed. Practice can use the
+`identity default` without a frame bias. Frame offsets remain active until
+recalibrated or the processor exits; a restart
+restores identity defaults. Repeat frame bias when calibrated axes are needed
+for a new participant or changed sensor mounting. Per-trial
+`finger_frame_calibration` metadata and `force_bias.json`
+record the active offsets, reference matrix, calibration timestamps, and
+generations; generation 0 identifies the identity default. Recalibration detected
+during recording flags the trial for review.
+
+The processor publishes the finger children on `/tf_static`:
+
+| Parent | Child | Finger |
+| --- | --- | --- |
+| `sensor1` | `thumb` | Thumb |
+| `sensor3` | `index` | Index |
+| `sensor2` | `middle` | Middle |
+
+The TF rotation is `C_i.T`, because TF stores the child's pose in the parent.
+All three translations are `[0, 0, 0]`. The children follow their moving sensor
+parents. Every successful calibration republishes all calibrated children so
+late TF viewers receive the complete set. To inspect the final frame:
+
+```bash
+ros2 run tf2_ros tf2_echo polhemus_base thumb
+ros2 run tf2_ros tf2_echo polhemus_base index
+ros2 run tf2_ros tf2_echo polhemus_base middle
+```
+
+The corresponding Trigger services are
+`/ERIE_Manipulation/force/frame_bias_s1` (thumb),
+`/ERIE_Manipulation/force/frame_bias_s3` (index), and
+`/ERIE_Manipulation/force/frame_bias_s2` (middle).
 
 ## Finger Force to Object Origin Frame Calculations
 Refer to [Object_Origin_ATI_publisher.py](utils/publishers/Object_Origin_ATI_publisher.py).

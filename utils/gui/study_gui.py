@@ -145,8 +145,10 @@ class StudyApplication:
         self.release_force_threshold_n = settings.release_force_threshold_n
         self.axial_error_threshold_deg = settings.axial_error_threshold_deg
         self.axial_error_max_exceedance_ratio = settings.axial_error_max_exceedance_ratio
+        self.display_initial_rotation = settings.display_initial_rotation.copy()
         self.gui_config_metadata = {
             "gui_config_file": str(args.rest_config),
+            "display_initial_rotation": self.display_initial_rotation.tolist(),
             "formal_target_cycles": self.formal_target_cycles,
             "training_target_cycles": self.training_target_cycles,
             "sensor4_only": self.sensor4_only,
@@ -199,6 +201,9 @@ class StudyApplication:
         self._participant_force_bias_error = False
         self._trial_force_bias_request = None
         self._trial_force_bias_approval = None
+        self._trial_finger_frame_bias_requests = {}
+        self._trial_finger_frame_bias_approvals = {}
+        self._participant_finger_frame_bias_error = False
         self._space_held = False
         self._space_release = None
         self.previous_tracking = False
@@ -219,6 +224,7 @@ class StudyApplication:
         self.force_bias_label = tk.StringVar(value="Sensor 4 test · ATI disabled" if self.sensor4_only else
                                             "Demo · simulated force data" if args.demo else
                                             "Waiting for the force processor…")
+        self.finger_frame_label = tk.StringVar(value="Finger frames · waiting for the force processor")
         self.notice = tk.StringVar(value="Sensor 4 test: connecting to live TF; ATI is disabled." if self.sensor4_only else
                                   "Demo mode: simulated orientation and force data." if args.demo else "Connecting to ROS 2…")
         self.start_label = tk.StringVar(value="—")
@@ -352,6 +358,7 @@ class StudyApplication:
             self.record_demo_box.pack(side="left", padx=(18, 0))
             self.label(demo_options, "Unchecked = preview without files", size=9, color=MUTED).pack(side="right")
         self._build_force_bias_controls(setup_panel)
+        self._build_finger_frame_controls(setup_panel)
         information = tk.Frame(body, bg="white", padx=18, pady=10)
         information.grid(row=1, column=0, sticky="ew", pady=(0, 8))
         self.info_vars = {name: tk.StringVar() for name in ("trial", "user", "code", "start", "task", "action")}
@@ -419,7 +426,7 @@ class StudyApplication:
         self.restart_button = ttk.Button(buttons, text="Restart trial", command=self.restart_trial,
                                          state="disabled")
         self.restart_button.pack(side="left", padx=(0, 8))
-        self.manual_button = ttk.Button(buttons, text="Gaiting +1", command=self.manual_cycle, state="disabled")
+        self.manual_button = ttk.Button(buttons, text="Cycle +1", command=self.manual_cycle, state="disabled")
         self.manual_button.pack(side="left")
         self.next_button = ttk.Button(buttons, text="Next trial →", command=lambda: self._select_trial(self.index + 1))
         self.next_button.pack(side="right")
@@ -449,6 +456,20 @@ class StudyApplication:
         self.label(status, "Live Sensor 4 TF only; force charts are unavailable." if self.sensor4_only else
                    "Keep all 3 force sensors unloaded and stationary during bias.",
                    size=9, color=MUTED).pack(anchor="w")
+
+    def _build_finger_frame_controls(self, parent):
+        row = tk.Frame(parent, bg="white", padx=12, pady=8)
+        row.pack(fill="x", pady=(6, 0))
+        self.finger_frame_buttons = {}
+        for finger in FINGERS:
+            button = ttk.Button(row, text=f"{finger.title()} frame bias", state="disabled",
+                                command=lambda finger=finger: self.request_finger_frame_bias(finger))
+            button.pack(side="left", padx=(0, 8))
+            self.finger_frame_buttons[finger] = button
+        self.label(row, variable=self.finger_frame_label, size=9, color=TEAL,
+                   anchor="w", justify="left", wraplength=550).pack(side="left", fill="x", expand=True)
+        self.label(parent, "Place each finger flat on the platform in the reference orientation, then click its frame bias button.",
+                   bg=LIGHT, size=9, color=MUTED).pack(anchor="w", pady=(3, 0))
 
     def _build_participant(self):
         p = self.participant = tk.Toplevel(self.root)
@@ -481,7 +502,8 @@ class StudyApplication:
         self.part_angle.pack(pady=(8, 0))
         self.part_axis_motion = self.label(self.participant_body, size=11, color=TEAL, bg=PARTICIPANT_BG)
         self.part_axis_motion.pack(pady=(5, 0))
-        self.mesh = MeshView(self.participant_body, self.args.mesh_dir, height=380)
+        self.mesh = MeshView(self.participant_body, self.args.mesh_dir, height=380,
+                             display_initial_rotation=self.display_initial_rotation)
         self.mesh.pack(fill="both", expand=True, padx=30)
         self.rest_view = RestCountdownView(self.participant_body, bg=PARTICIPANT_BG)
         bottom = tk.Frame(p, bg=PARTICIPANT_BG, padx=36, pady=20)
@@ -586,6 +608,7 @@ class StudyApplication:
                 # Keep the completed trial selected if settings or sensors
                 # currently prevent starting the next one.
                 self._check_trial_force_bias(self.bridge.snapshot(), index=self.index + 1)
+                self._check_trial_finger_frame_bias(self.bridge.snapshot(), index=self.index + 1)
                 self._prepare_trial_start()
             except (ValueError, OverflowError) as exc:
                 self.notice.set(str(exc))
@@ -600,6 +623,8 @@ class StudyApplication:
             return "Please ask the researcher to select a user ID with a valid trial assignment."
         if self._force_bias_busy() and self.state not in ("recording", "saving"):
             return "Force bias is in progress. Keep all force sensors unloaded and wait for the researcher."
+        if self._finger_frame_bias_snapshot().get("pending") and self.state not in ("recording", "saving"):
+            return "Finger frame bias is in progress. Please wait for the researcher."
         if self.state == "resting":
             return "Please rest. Press SPACE to skip the remaining rest."
         if self.state == "countdown":
@@ -634,6 +659,9 @@ class StudyApplication:
             if (self.state in ("ready", "finished") and self._requires_trial_force_bias(target)
                     and not self._trial_force_bias_ready(target)):
                 return "Please wait for the researcher to complete Force bias before the next trial."
+            if (self.state in ("ready", "finished") and self._requires_trial_force_bias(target)
+                    and not self._trial_finger_frame_bias_ready(target)):
+                return "Please wait for the researcher to complete all three finger frame biases before the next trial."
             return "Unable to start. Please ask the researcher."
         if self.state == "finished":
             if not self._completed_trial_saved():
@@ -643,9 +671,14 @@ class StudyApplication:
             if (self._requires_trial_force_bias(self.index + 1)
                     and not self._trial_force_bias_ready(self.index + 1)):
                 return "Trial complete. Please wait for the researcher to complete Force bias before the next trial."
+            if (self._requires_trial_force_bias(self.index + 1)
+                    and not self._trial_finger_frame_bias_ready(self.index + 1)):
+                return "Trial complete. Please wait for the researcher to complete all three finger frame biases before the next trial."
             return "Trial complete. Press SPACE when you are ready for the next trial."
         if self._requires_trial_force_bias() and not self._trial_force_bias_ready():
             return "Please wait for the researcher to complete Force bias before this trial."
+        if self._requires_trial_force_bias() and not self._trial_finger_frame_bias_ready():
+            return "Please wait for the researcher to complete all three finger frame biases before this trial."
         return "Press SPACE when you are ready to start."
 
     def _load_user_protocol(self, user):
@@ -705,6 +738,7 @@ class StudyApplication:
         self.participant_start_error = False
         self._participant_force_bias_error = False
         self.selection.set(f"{self.trial.reference}  ·  {self.trial.code}")
+        self._participant_finger_frame_bias_error = False
         self.counter = self._new_rotation_counter()
         self.axis_tracker = RotationAxisTracker(self.trial.axis) if self.trial.axis else None
         self.manual_count, self.baseline, self.angle = 0, None, 0.0
@@ -729,8 +763,7 @@ class StudyApplication:
         self.part_trial.configure(text=f"Trial {trial_label}" if not self.trial.practice else f"Practice · {self.trial.reference}")
         self.part_task.configure(text=f"Trial Task: {self.trial.code}     ·     Task {task}")
         axis = f"{TASK_NAMES[self.trial.task]}  /  Object {self.trial.axis.upper()} axis"
-        if self.trial.task == "finger_gating":
-            axis += "  /  automatic + manual counting"
+        axis += "  /  automatic + manual counting"
         self.part_axis.configure(text=axis)
         self.part_axis_motion.configure(text=self.axis_motion_text(participant=True))
         self.mesh.set_diameter(self.trial.diameter_mm)
@@ -747,15 +780,19 @@ class StudyApplication:
         protocol_error = bool(getattr(self, "protocol_error", None))
         force_bias = self._force_bias_snapshot()
         bias_busy = self._force_bias_busy(force_bias=force_bias)
+        frame_bias = self._finger_frame_bias_snapshot()
+        frame_pending = bool(frame_bias.get("pending"))
         bias_required = (self._requires_trial_force_bias()
                          and not self._trial_force_bias_ready(force_bias=force_bias))
+        frames_required = (self._requires_trial_force_bias()
+                           and not self._trial_finger_frame_bias_ready())
         self.user_entry.configure(state="disabled" if busy else "readonly")
         for widget in [*self.setting_entries, self.require_box]:
             widget.configure(state="disabled" if busy else "normal")
         if self.sensor4_only:
             self.require_box.configure(state="disabled")
         self.trial_select.configure(state="disabled" if busy or protocol_error else "readonly")
-        self.start_button.configure(state="disabled" if busy or protocol_error or self.closing or bias_busy or bias_required else "normal",
+        self.start_button.configure(state="disabled" if busy or protocol_error or self.closing or bias_busy or bias_required or frames_required or frame_pending else "normal",
                                     text=f"Start trial  ·  {self.preparation_sec}s")
         if getattr(self, "record_demo_box", None) is not None:
             self.record_demo_box.configure(state="disabled" if self.state in
@@ -764,8 +801,7 @@ class StudyApplication:
                                    text="Cancel countdown" if self.state == "countdown" else
                                    "Stop preview" if self.writer is not None and
                                    not getattr(self.writer, "recording_enabled", True) else "Stop & save")
-        self.manual_button.configure(state="normal" if self.state == "recording" and
-                                     self.trial.task == "finger_gating" else "disabled")
+        self.manual_button.configure(state="normal" if self.state == "recording" else "disabled")
         self.next_button.configure(state="normal" if not busy and not protocol_error and self.index < len(self.trials) - 1 else "disabled")
         self.previous_button.configure(state="normal" if not busy and not protocol_error and self.index > 0 else "disabled")
         if getattr(self, "restart_button", None) is not None:
@@ -774,8 +810,13 @@ class StudyApplication:
         if getattr(self, "force_bias_button", None) is not None:
             allowed = (not self.args.demo and not self.closing and
                        self.state not in ("countdown", "recording", "saving") and
-                       force_bias is not None and force_bias.get("available", False) and not bias_busy)
+                       force_bias is not None and force_bias.get("available", False) and not bias_busy and not frame_pending)
             self.force_bias_button.configure(state="normal" if allowed else "disabled")
+        for button in getattr(self, "finger_frame_buttons", {}).values():
+            allowed = (not self.args.demo and not self.closing
+                       and self.state not in ("countdown", "recording", "saving")
+                       and frame_bias.get("available", False) and not frame_pending and not bias_busy)
+            button.configure(state="normal" if allowed else "disabled")
 
     def _can_reset_practice_neutral(self):
         return (not self.closing and self.state == "recording" and self.trial.practice
@@ -886,7 +927,7 @@ class StudyApplication:
         return self.index
 
     def _retain_trial_force_bias(self, index):
-        """Discard approval when selecting a different participant or trial."""
+        """Discard bias approvals when selecting a different participant or trial."""
         scope = self._trial_force_bias_scope(index)
         request = getattr(self, "_trial_force_bias_request", None)
         approval = getattr(self, "_trial_force_bias_approval", None)
@@ -894,6 +935,12 @@ class StudyApplication:
             self._trial_force_bias_request = None
         if approval is not None and approval[0] != scope:
             self._trial_force_bias_approval = None
+        for attribute in ("_trial_finger_frame_bias_requests", "_trial_finger_frame_bias_approvals"):
+            entries = getattr(self, attribute, {})
+            for finger, entry in list(entries.items()):
+                entry_scope = entry["scope"] if isinstance(entry, dict) else entry[0]
+                if entry_scope != scope:
+                    del entries[finger]
 
     def _trial_force_bias_ready(self, index=None, *, force_bias=None):
         """Confirm one successful advisor request against the active transaction."""
@@ -937,7 +984,8 @@ class StudyApplication:
 
     def request_force_bias(self):
         """Queue one shared force bias request; completion arrives in later snapshots."""
-        if self.args.demo or self.closing or self.state in ("countdown", "recording", "saving"):
+        if (self.args.demo or self.closing or self.state in ("countdown", "recording", "saving")
+                or self._finger_frame_bias_snapshot().get("pending")):
             return False
         snapshot = self.bridge.snapshot()
         status = self._force_bias_snapshot(snapshot)
@@ -955,6 +1003,115 @@ class StudyApplication:
         if accepted:
             self.notice.set("Force bias requested. Keep all 3 sensors unloaded and stationary until it completes.")
         return accepted
+
+    def _finger_frame_bias_snapshot(self, snapshot=None):
+        if snapshot is None:
+            bridge = getattr(self, "bridge", None)
+            snapshot = bridge.snapshot() if bridge is not None else {}
+        status = snapshot.get("finger_frame_bias")
+        return status if isinstance(status, dict) else {}
+
+    def _trial_finger_frame_bias_ready(self, index=None, *, snapshot=None):
+        """Bind three fresh advisor frame calibrations to one participant/trial."""
+        if self.args.demo:
+            return True
+        if snapshot is None:
+            bridge = getattr(self, "bridge", None)
+            snapshot = bridge.snapshot() if bridge is not None else {}
+        status = self._finger_frame_bias_snapshot(snapshot)
+        force_status = self._force_bias_snapshot(snapshot) or {}
+        processor = force_status.get("processor_id")
+        frames = status.get("frames") or {}
+        requests = self._trial_finger_frame_bias_requests = getattr(self, "_trial_finger_frame_bias_requests", {})
+        approvals = self._trial_finger_frame_bias_approvals = getattr(self, "_trial_finger_frame_bias_approvals", {})
+        confirmed = bool(status.get("available") and not status.get("pending") and not status.get("last_error"))
+        for finger in FINGERS:
+            frame = frames.get(str(SENSORS[finger])) or {}
+            generation = frame.get("generation")
+            identity = (processor, generation)
+            if finger in approvals and approvals[finger][1] != identity:
+                del approvals[finger]
+            request = requests.get(finger)
+            if request is None or status.get("pending"):
+                continue
+            if processor != request["processor_id"] or status.get("last_error"):
+                del requests[finger]
+            elif (confirmed and type(generation) is int and generation > request["generation"]):
+                approvals[finger] = (request["scope"], identity)
+                del requests[finger]
+        scope = self._trial_force_bias_scope(self.index if index is None else index)
+        ready = bool(confirmed and processor and all(
+            approvals.get(finger) == (scope, (processor, (frames.get(str(SENSORS[finger])) or {}).get("generation")))
+            for finger in FINGERS))
+        if (ready and getattr(self, "_participant_finger_frame_bias_error", False)
+                and scope == self._trial_force_bias_scope(self._force_bias_target_index())):
+            self.participant_start_error = False
+            self._participant_finger_frame_bias_error = False
+        return ready
+
+    def _check_trial_finger_frame_bias(self, snapshot, *, index=None):
+        if (self._requires_trial_force_bias(index)
+                and not self._trial_finger_frame_bias_ready(index, snapshot=snapshot)):
+            self._participant_finger_frame_bias_error = True
+            raise ValueError("Complete new Thumb, Index, and Middle frame bias in the advisor before each measured trial.")
+
+    def request_finger_frame_bias(self, finger):
+        if (finger not in FINGERS or self.args.demo or self.closing
+                or self.state in ("countdown", "recording", "saving")):
+            return False
+        snapshot = self.bridge.snapshot()
+        status = self._finger_frame_bias_snapshot(snapshot)
+        if not status.get("available") or status.get("pending") or self._force_bias_busy(snapshot):
+            return False
+        self._trial_finger_frame_bias_ready(snapshot=snapshot)
+        force_status = self._force_bias_snapshot(snapshot) or {}
+        frame = (status.get("frames") or {}).get(str(SENSORS[finger])) or {}
+        generation = frame.get("generation", 0)
+        if not force_status.get("processor_id") or type(generation) is not int:
+            return False
+        accepted = self.bridge.request_finger_frame_bias(finger)
+        if accepted:
+            self._trial_finger_frame_bias_approvals.pop(finger, None)
+            self._trial_finger_frame_bias_requests[finger] = {
+                "scope": self._trial_force_bias_scope(self._force_bias_target_index()),
+                "processor_id": force_status["processor_id"], "generation": generation,
+            }
+            self.notice.set(f"{finger.title()} frame bias requested. Keep that finger flat and aligned on the platform.")
+        self._update_finger_frame_bias(self.bridge.snapshot())
+        self.set_controls()
+        return accepted
+
+    def _update_finger_frame_bias(self, snapshot):
+        status = self._finger_frame_bias_snapshot(snapshot)
+        target = self._force_bias_target_index()
+        ready = self._trial_finger_frame_bias_ready(target, snapshot=snapshot)
+        if self.args.demo:
+            text = "Finger frame bias disabled in demo mode"
+        elif status.get("last_error"):
+            text = status["last_error"]
+        elif status.get("pending"):
+            text = f"{status['pending'].title()} frame bias · waiting for confirmation"
+        elif not status.get("available"):
+            text = "Finger frames unavailable · start the force processor"
+        else:
+            frames = status.get("frames") or {}
+            labels = []
+            for finger in FINGERS:
+                frame = frames.get(str(SENSORS[finger]))
+                label = "ready" if frame and frame["generation"] > 0 else "identity default"
+                if self.state in ("ready", "finished", "resting") and self._requires_trial_force_bias(target):
+                    scope = self._trial_force_bias_scope(target)
+                    processor = (self._force_bias_snapshot(snapshot) or {}).get("processor_id")
+                    identity = (processor, frame.get("generation") if frame else None)
+                    label = "ready" if self._trial_finger_frame_bias_approvals.get(finger) == (scope, identity) else "new bias required"
+                labels.append(f"{finger.title()}: {label}")
+            text = " · ".join(labels)
+        if getattr(self, "finger_frame_label", None) is not None:
+            self.finger_frame_label.set(text)
+        controls = (bool(status.get("available")), status.get("pending"), ready)
+        if controls != getattr(self, "_finger_frame_controls", None):
+            self._finger_frame_controls = controls
+            self.set_controls()
 
     def _update_force_bias(self, snapshot):
         status = self._force_bias_snapshot(snapshot)
@@ -1007,11 +1164,18 @@ class StudyApplication:
             self.set_controls()
 
     def _observe_force_bias_quality(self, snapshot):
-        if (self.state != "recording" or getattr(self, "_force_bias_recording_changed", False)
-                or getattr(getattr(self, "args", None), "demo", False)):
+        if self.state != "recording" or getattr(getattr(self, "args", None), "demo", False):
             return
         status = self._force_bias_snapshot(snapshot)
         if status is None:
+            return
+        if (hasattr(self, "_finger_frames_recording")
+                and status.get("finger_frames") != self._finger_frames_recording
+                and not getattr(self, "_finger_frames_recording_changed", False)):
+            self._finger_frames_recording_changed = True
+            self.quality_issues.append("Finger frame calibration changed during recording")
+            self.notice.set("Finger frame calibration changed during recording. This trial will be flagged for review.")
+        if getattr(self, "_force_bias_recording_changed", False):
             return
         initial_generation = getattr(self, "_force_bias_recording_generation", None)
         initial_processor = getattr(self, "_force_bias_recording_processor_id", None)
@@ -1032,6 +1196,8 @@ class StudyApplication:
             raise ValueError("Select a user ID with a valid trial assignment before recording.")
         if self._force_bias_busy(snapshot):
             raise ValueError("Force bias is in progress. Keep all 3 sensors unloaded and wait before starting.")
+        if self._finger_frame_bias_snapshot(snapshot).get("pending"):
+            raise ValueError("Wait for finger frame bias confirmation before starting a trial.")
         if not self.args.demo:
             # Every live recording must carry the actual active offsets, even
             # when the optional finger-frame force requirement is unchecked.
@@ -1074,6 +1240,7 @@ class StudyApplication:
         try:
             snapshot = self.bridge.snapshot()
             self._check_trial_force_bias(snapshot)
+            self._check_trial_finger_frame_bias(snapshot)
             counter = self._prepare_trial_start(snapshot)
         except (ValueError, OverflowError) as exc:
             self.notice.set(str(exc))
@@ -1165,6 +1332,7 @@ class StudyApplication:
             # Recheck after the countdown; capture R0 from the most recent fresh TF.
             snapshot = self.bridge.snapshot()
             self._check_trial_force_bias(snapshot)
+            self._check_trial_finger_frame_bias(snapshot)
             pose = self.preflight(snapshot)
             # Capture the current bias once without requesting another tare.
             force_bias = self._force_bias_snapshot(snapshot)
@@ -1222,6 +1390,8 @@ class StudyApplication:
             self._force_bias_recording_generation = force_bias.get("generation") if force_bias else None
             self._force_bias_recording_processor_id = force_bias.get("processor_id") if force_bias else None
             self._force_bias_recording_changed = False
+            self._finger_frames_recording = deepcopy(force_bias.get("finger_frames")) if force_bias else None
+            self._finger_frames_recording_changed = False
             self.start_counters = self.bridge.counters()
             self.last_pose_drops = self.start_counters["pose_drops"]
             metadata = {"user_number": user, "trial": asdict(self.trial), "started_local": when.isoformat(),
@@ -1240,8 +1410,7 @@ class StudyApplication:
                         "attempted_cycles": 0, "failed_cycle_count": 0,
                         "failed_cycles": [], "cycle_results": [],
                         "neutral_crossing": "linear_between_adjacent_valid_samples",
-                        "count_mode": ("automatic_rotation_with_manual" if self.trial.task == "finger_gating" else
-                                       "automatic_rotation"),
+                        "count_mode": "automatic_rotation_with_manual",
                         "mesh": str(mesh_asset_path(self.args.mesh_dir, self.trial.diameter_mm)),
                         "mesh_origin_xyz": [0.0, 0.0, 0.0], "mesh_coordinate_unit": "mm",
                         "mesh_to_sensor4_matrix": self.alignment.tolist(),
@@ -1280,6 +1449,7 @@ class StudyApplication:
                         "require_all_force": self.require_ft.get() and not self.sensor4_only,
                         "raw_topics": RAW_TOPICS, "raw_axes": "ATI sensor frame", "raw_bias_applied": False,
                         "force_bias": bias_record,
+                        "finger_frame_calibration": deepcopy(self._finger_frames_recording),
                         "storage_layout_version": 4, "task_trial_number": self.trial.repetition,
                         "participant_directory": self.session_path.name if recording_enabled else None,
                         "session_metadata_file": (self.session_metadata_path.relative_to(self.session_path).as_posix()
@@ -1298,6 +1468,8 @@ class StudyApplication:
             if not self.args.demo:
                 self._trial_force_bias_request = None
                 self._trial_force_bias_approval = None
+                self._trial_finger_frame_bias_requests = {}
+                self._trial_finger_frame_bias_approvals = {}
             self.state = "recording"
             self.previous_tracking = True
             self.rotation = np.eye(3)
@@ -1512,7 +1684,7 @@ class StudyApplication:
             self.ft_stale[finger] = stale
 
     def manual_cycle(self):
-        if self.state != "recording" or self.trial.task != "finger_gating":
+        if self.state != "recording":
             return
         pose = self.bridge.snapshot()["pose"]
         if pose is None or time.monotonic() - pose.arrival > STALE_SEC:
@@ -1625,6 +1797,8 @@ class StudyApplication:
         end_counters = self.bridge.counters()
         self.quality_issues = (["Force bias changed during recording"]
                                if getattr(self, "_force_bias_recording_changed", False) else [])
+        if getattr(self, "_finger_frames_recording_changed", False):
+            self.quality_issues.append("Finger frame calibration changed during recording")
         for finger in FINGERS:
             key = "force_" + finger
             if (self.ft_interruptions[finger] or self.ft_stale[finger]
@@ -1764,6 +1938,9 @@ class StudyApplication:
         elif (status.complete and self._requires_trial_force_bias(self.rest_next_index)
               and not self._trial_force_bias_ready(self.rest_next_index)):
             instruction = "Please wait for the researcher to complete Force bias before the next trial."
+        elif (status.complete and self._requires_trial_force_bias(self.rest_next_index)
+              and not self._trial_finger_frame_bias_ready(self.rest_next_index)):
+            instruction = "Please wait for the researcher to complete all three finger frame biases before the next trial."
         elif self.participant_start_error:
             instruction = "Unable to start. Please ask the researcher."
         elif self.user.get().strip() != self.rest_user:
@@ -1819,6 +1996,7 @@ class StudyApplication:
         now = time.monotonic()
         snapshot = self.bridge.snapshot()
         self._update_force_bias(snapshot)
+        self._update_finger_frame_bias(snapshot)
         pose = snapshot["pose"]
         tracking = pose is not None and now - pose.arrival <= STALE_SEC
         self.pose_label.set("Sensor 4 · tracking" if tracking else "Sensor 4 · OFFLINE")
