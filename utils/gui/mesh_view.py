@@ -144,6 +144,7 @@ class MeshView(tk.Canvas):
     ``rotation`` maps model-local vectors to the caller's reference coordinates.
     ``None`` holds the last supplied rotation; ``tracking=False`` labels that
     hold explicitly.  Target axes accept x/y/z, or roll/pitch/yaw aliases.
+    ``measured_axis`` is a unit direction in model-local coordinates.
     ``display_initial_rotation`` affects only rendering of the model and guides.
     ``error`` is None on success and a readable string on mesh/pose failures.
     """
@@ -168,6 +169,7 @@ class MeshView(tk.Canvas):
                                           display_initial_rotation.copy())
         self._camera = camera_matrix()
         self._target_axis = None
+        self._measured_axis = None
         self._tracking = False
         self._triangles = []
         self._fills = []
@@ -178,6 +180,7 @@ class MeshView(tk.Canvas):
         self._face_palette = None
         self._cue = self.create_line(0, 0, 1, 1, width=4,
                                      arrow=tk.LAST, arrowshape=(16, 20, 7), state=tk.HIDDEN)
+        self._measured_axis_line = self.create_line(0, 0, 1, 1, fill="#7B2CBF", state=tk.HIDDEN)
         self._axis_lines = {axis: self.create_line(
             0, 0, 1, 1, fill=color, width=4, arrow=tk.LAST, arrowshape=(13, 17, 6)
         ) for axis, color in AXIS_COLORS.items()}
@@ -238,7 +241,7 @@ class MeshView(tk.Canvas):
         self._schedule_render()
 
     def set_pose(self, rotation: np.ndarray | None, target_axis: str | None,
-                 tracking: bool = True):
+                 tracking: bool = True, *, measured_axis: tuple[float, float, float] | None = None):
         aliases = {"roll": "x", "pitch": "y", "yaw": "z"}
         axis = str(target_axis).lower() if target_axis is not None else None
         axis = aliases.get(axis, axis)
@@ -260,6 +263,9 @@ class MeshView(tk.Canvas):
                 changed |= self._pose_error is not None
                 self._rotation = candidate.copy()
                 self._pose_error = None
+        measured_axis = measured_axis if self._tracking else None
+        changed |= measured_axis != self._measured_axis
+        self._measured_axis = measured_axis
         self.error = self._mesh_error or self._pose_error
         if changed:
             self._schedule_render()
@@ -287,7 +293,8 @@ class MeshView(tk.Canvas):
         self.coords(self._message, *center)
         self.itemconfigure(self._message, width=max(80, width - 56))
         if self.geometry is None:
-            for item in self._triangles + list(self._axis_lines.values()) + list(self._axis_labels.values()) + [self._cue, self._origin_marker]:
+            for item in [*self._triangles, *self._axis_lines.values(), *self._axis_labels.values(),
+                         self._cue, self._measured_axis_line, self._origin_marker]:
                 self.itemconfigure(item, state=tk.HIDDEN)
             self._visible_count = 0
             self.itemconfigure(self._message, text=self._mesh_error or "Select an object size", state=tk.NORMAL)
@@ -335,14 +342,22 @@ class MeshView(tk.Canvas):
         self._render_axes(transform, center, scale)
         status = self._pose_error or ("" if self._tracking else "Orientation unavailable · holding view")
         self.itemconfigure(self._status, text=status)
-        for item in [self._cue, *self._axis_lines.values(), self._origin_marker, *self._axis_labels.values(),
-                     self._status, self._message]:
+        for item in [self._cue, self._measured_axis_line, *self._axis_lines.values(), self._origin_marker,
+                     *self._axis_labels.values(), self._status, self._message]:
             self.tag_raise(item)
 
     def _render_axes(self, transform, center, scale):
         radius = self.geometry.radius
         origin = self.geometry.origin
         s = self._font_scale
+        if self._measured_axis is None:
+            self.itemconfigure(self._measured_axis_line, state=tk.HIDDEN)
+        else:
+            offset = 1.17 * radius * np.asarray(self._measured_axis)
+            points = np.stack((origin - offset, origin + offset))
+            self.coords(self._measured_axis_line, *self._project(points, transform, center, scale).ravel())
+            self.itemconfigure(self._measured_axis_line, state=tk.NORMAL, width=3 * s,
+                               dash=(round(8 * s), round(5 * s)))
         for index, axis in enumerate(("x", "y", "z")):
             direction = np.eye(3)[index]
             points = np.stack((origin, origin + direction * radius * 1.17))

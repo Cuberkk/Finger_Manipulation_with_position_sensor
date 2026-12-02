@@ -186,6 +186,7 @@ class StudyApplication:
         self._neutral_reset_events = []
         self.counter = self._new_rotation_counter()
         self.axis_tracker = None
+        self._measured_axis_pose = None
         self.manual_count = 0
         self.angle = 0.0
         self._reset_force_release()
@@ -1287,6 +1288,18 @@ class StudyApplication:
             self.mesh.set_pose(getattr(self, "_display_rotation", np.eye(3)), self.trial.axis or "z",
                                tracking=getattr(self, "_display_tracking", True))
             return
+        measured_axis = None
+        measured_pose = getattr(self, "_measured_axis_pose", None)
+        if (pose is not None and measured_pose is not None and self.state == "recording"
+                and self.axis_tracker is not None and self.axis_tracker.sample.axis is not None):
+            # The pose drain can include a newer sample than the tick snapshot.
+            if measured_pose.arrival > pose.arrival:
+                pose = measured_pose
+            if (pose.source_timestamp == measured_pose.source_timestamp
+                    and pose.quaternion == measured_pose.quaternion):
+                # The increment fixes its own axis, so it has the same local
+                # components in both endpoint poses.
+                measured_axis = self.axis_tracker.sample.axis
         last_arrival = getattr(self, "_display_last_arrival", None)
         if pose is not None and last_arrival is not None and pose.arrival < last_arrival:
             # A restart may have rendered a newer snapshot during this tick.
@@ -1304,7 +1317,8 @@ class StudyApplication:
                 self._display_rotation = rotation
                 self._display_last_arrival = pose.arrival
         self._display_tracking = tracking
-        self.mesh.set_pose(self._display_rotation, self.trial.axis or "z", tracking=tracking)
+        self.mesh.set_pose(self._display_rotation, self.trial.axis or "z", tracking=tracking,
+                           measured_axis=measured_axis if tracking else None)
 
     def _update_preparation(self, now):
         if self.state != "countdown":
@@ -1596,6 +1610,7 @@ class StudyApplication:
                     measurement = self.axis_tracker.update(rotation, pose.source_timestamp)
                     if measurement is None:
                         continue  # A duplicate source timestamp cannot advance the cycle.
+                    self._measured_axis_pose = pose
                     measured_axis = measurement.axis or (None, None, None)
                     self.writer.add("axis_error", None, (
                         pose.source_timestamp, pose.arrival - self.started,
@@ -1661,7 +1676,7 @@ class StudyApplication:
             error = "— · Waiting for motion"
         text = f"Axis error: {error}"
         if participant:
-            return text
+            return f"{text}   ·   Measured axis (purple dashes)" if self.state == "recording" else text
         partial = " (partial)" if not measurement.continuous else ""
         text += f"   ·   Accumulated angle: {measurement.accumulated_angle_deg:+.1f}°{partial}"
         if self.sensor4_only:
@@ -2036,7 +2051,7 @@ class StudyApplication:
         self.axis_motion_label.set(self.axis_motion_text(tracking))
         self.part_axis_motion.configure(text=self.axis_motion_text(tracking, participant=True))
         if not self.rest_screen_visible:
-            self._update_twin_pose(pose, now)
+            self._update_twin_pose(pose, time.monotonic())
         self.update_progress()
         self.root.after(50, self.tick)
 
