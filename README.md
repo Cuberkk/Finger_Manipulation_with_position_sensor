@@ -690,7 +690,8 @@ tests go under `User_Study_Data/demo/sensor4_only/` by default (or
 `<data-root>/sensor4_only/` when overridden). Metadata identifies
 `sensor4_only: true`, `orientation_source: "live_sensor4_tf"`,
 `force_source: "disabled"` and disabled release detection. Orientation,
-axis-error and progress CSVs contain real tracking-derived data; force CSVs
+axis-error and progress CSVs contain real tracking-derived data, including
+Sensor 4 position in `object_orientation.csv`. The three finger-pose CSVs and force CSVs
 retain their headers with no data rows, and the bias snapshot states that
 force acquisition was disabled. Missing ATI data does not trigger review
 warnings in this mode. Unchecking saving runs without creating files.
@@ -755,9 +756,9 @@ T = [[-0.5,      sqrt(3)/2,  0],
 
 ### Orientation and Rotation Feedback
 
-The displayed mesh uses `M = T.T @ R_pickup.T @ Rt @ T`, where `R_pickup` is the sensor-4 rotation at pickup preparation start and `Rt` is its current rotation. Measurement uses its separate neutral reference `C = T.T @ R0.T @ Rt @ T`, with `R0` captured at the end of neutral preparation. Cycle counting uses consecutive poses: `D = C_previous.T @ C_current = T.T @ R_previous.T @ R_current @ T`. Each step's signed twist is measured about the previous object frame's task axis and added to the cycle angle in `rotation_progress.csv`. Thus yaw follows object Z even after object Z has tilted away from its initial direction. Start normally with `python -m utils.gui.study_gui`; no alignment argument is required. Trial metadata stores `object_to_sensor4_matrix`, `rotation_frame: "moving_object"`, `mesh_rotation_frame: "pickup_object"`, the pickup reference in `mesh_baseline_xyzw` and `mesh_baseline_source_timestamp_sec`, and the cycle-angle definition/reset policy. The existing `mesh_to_sensor4_matrix` field holds the same mounting rotation. `baseline_xyzw` still records measurement neutral, and `object_orientation.csv` retains the original sensor-4 quaternions.
+The displayed mesh uses `M = T.T @ R_pickup.T @ Rt @ T`, where `R_pickup` is the sensor-4 rotation at pickup preparation start and `Rt` is its current rotation. Measurement uses its separate neutral reference `C = T.T @ R0.T @ Rt @ T`, with `R0` captured at the end of neutral preparation. Cycle counting uses consecutive poses: `D = C_previous.T @ C_current = T.T @ R_previous.T @ R_current @ T`. Each step's signed twist is measured about the previous object frame's task axis and added to the cycle angle in `rotation_progress.csv`. Thus yaw follows object Z even after object Z has tilted away from its initial direction. Start normally with `python -m utils.gui.study_gui`; no alignment argument is required. Trial metadata stores `object_to_sensor4_matrix`, `rotation_frame: "moving_object"`, `mesh_rotation_frame: "pickup_object"`, the pickup reference in `mesh_baseline_xyzw` and `mesh_baseline_source_timestamp_sec`, and the cycle-angle definition/reset policy. The existing `mesh_to_sensor4_matrix` field holds the same mounting rotation. `baseline_xyzw` still records measurement neutral, and `object_orientation.csv` retains the original sensor-4 quaternions and position in `polhemus_base`.
 
-Both windows show **Axis error** during a rotation trial. The participant's angle row shows the cycle angle and neutral band. The participant's digital twin shows the measured rotation axis as a purple dashed line through the model origin whenever the latest displayed pose has a valid estimate. The solid arrow marks the target axis. **Accumulated angle** appears in the advisor window and remains recorded in the trial data. Finger gaiting shows the same Z-axis guide, angle summary, and axis-error feedback as yaw, with a footer identifying automatic and manual counting.
+Both windows show **Axis error** during a rotation trial. The participant's angle row shows the cycle angle and neutral band. The participant's digital twin shows the measured rotation axis as a black dashed line through the model origin whenever the latest displayed pose has a valid estimate. The measured axis is drawn above the target frame. The solid arrow marks the target axis. **Accumulated angle** appears in the advisor window and remains recorded in the trial data. Finger gaiting shows the same Z-axis guide, angle summary, and axis-error feedback as yaw, with a footer identifying automatic and manual counting.
 
 Axis error and accumulated angle use the moving object axes: `D = T.T @ R_previous.T @ R_current @ T` expresses each incremental rotation in the previous sample's object frame. Axis error is `degrees(acos(abs(dot(increment_axis, task_axis))))`, from 0° to 90°; forward and reverse movement along the same axis have equal error. Accumulated angle sums the signed task-axis twist of each valid increment. It follows the motion path and can accumulate measurement noise; returning this sum to zero does not necessarily restore the starting orientation. Sensor 4 measures the total object motion, including motion caused by wrist adjustments.
 
@@ -790,6 +791,9 @@ User_Study_Data/
     │   │       ├── thumb_raw_force.csv
     │   │       ├── index_raw_force.csv
     │   │       ├── middle_raw_force.csv
+    │   │       ├── thumb_pose.csv
+    │   │       ├── index_pose.csv
+    │   │       ├── middle_pose.csv
     │   │       ├── object_orientation.csv
     │   │       ├── rotation_progress.csv
     │   │       ├── rotation_axis_error.csv
@@ -836,7 +840,32 @@ including their original torque columns or bias-corrected Raw files, are
 preserved. Demo recordings identify the bias snapshot as simulated, and demo
 preview continues to write no files.
 
-`object_orientation.csv` stores sensor-4 timestamps and `qx, qy, qz, qw`; `rotation_progress.csv` stores timestamps, elapsed time, signed angle, completed cycles, and counter phase. Session/trial JSON files store the experiment settings and recording details.
+Four pose CSVs store `source_timestamp_sec, qx, qy, qz, qw, x, y, z`:
+
+| CSV | Polhemus TF child frame |
+|---|---|
+| `thumb_pose.csv` | `sensor1` |
+| `index_pose.csv` | `sensor3` |
+| `middle_pose.csv` | `sensor2` |
+| `object_orientation.csv` | `sensor4` |
+
+Positions are in metres relative to `polhemus_base`; quaternions use ROS
+`xyzw` order and describe each sensor's orientation in that same frame.
+These are the tracked sensor poses, without finger-frame bias, object mounting
+rotation, neutral subtraction, or a shift to the object's centre. Each stream
+keeps its own TF source timestamps, so rows across files need not align.
+Duplicate or stale TF samples are skipped independently for each sensor.
+Unavailable sensors leave their CSVs with headers only; no poses are fabricated.
+The fully simulated demo generates positions and orientations for all four sensors.
+Sensor 4 testing records only Sensor 4 and leaves the three finger-pose files empty.
+Trial metadata describes the columns, units and frames in `pose_schema`
+(`schema_version: 2`) and records sample counts under `pose_recorded_counts`
+with keys `thumb`, `index`, `middle` and `sensor4`. The existing
+`orientation_samples` count still refers only to Sensor 4.
+Earlier `object_orientation.csv` files retain their original five-column format;
+new recordings append `x, y, z` after the quaternion columns.
+
+`rotation_progress.csv` stores timestamps, elapsed time, signed angle, completed cycles, and counter phase. Session/trial JSON files store the experiment settings and recording details.
 
 `rotation_axis_error.csv` stores `source_timestamp_sec, elapsed_sec, step_rotation_deg, step_angle_deg, accumulated_angle_deg, axis_x, axis_y, axis_z, axis_error_deg, continuous, status`. The axis components are expressed in the previous sample's object frame. Unavailable values are blank; `continuous` indicates whether the accumulated angle has an uninterrupted history for the trial. Finger-gaiting trials populate this file using the same object-Z measurements as yaw.
 

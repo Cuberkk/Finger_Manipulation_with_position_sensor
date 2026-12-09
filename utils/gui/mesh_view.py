@@ -180,7 +180,7 @@ class MeshView(tk.Canvas):
         self._face_palette = None
         self._cue = self.create_line(0, 0, 1, 1, width=4,
                                      arrow=tk.LAST, arrowshape=(16, 20, 7), state=tk.HIDDEN)
-        self._measured_axis_line = self.create_line(0, 0, 1, 1, fill="#7B2CBF", state=tk.HIDDEN)
+        self._measured_axis_line = self.create_line(0, 0, 1, 1, fill="#000000", state=tk.HIDDEN)
         self._axis_lines = {axis: self.create_line(
             0, 0, 1, 1, fill=color, width=4, arrow=tk.LAST, arrowshape=(13, 17, 6)
         ) for axis, color in AXIS_COLORS.items()}
@@ -342,8 +342,8 @@ class MeshView(tk.Canvas):
         self._render_axes(transform, center, scale)
         status = self._pose_error or ("" if self._tracking else "Orientation unavailable · holding view")
         self.itemconfigure(self._status, text=status)
-        for item in [self._cue, self._measured_axis_line, *self._axis_lines.values(), self._origin_marker,
-                     *self._axis_labels.values(), self._status, self._message]:
+        for item in [self._cue, *self._axis_lines.values(), self._origin_marker, *self._axis_labels.values(),
+                     self._measured_axis_line, self._status, self._message]:
             self.tag_raise(item)
 
     def _render_axes(self, transform, center, scale):

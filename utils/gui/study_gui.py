@@ -340,8 +340,8 @@ class StudyApplication:
                                      values=list(self.user_assignments))
         self.user_entry.pack(side="left", padx=(0, 22))
         self.label(setup, "Trial", bg=LIGHT, size=10).pack(side="left", padx=(0, 8))
-        self.trial_select = ttk.Combobox(setup, textvariable=self.selection, width=28, state="readonly",
-                                       values=[f"{t.reference}  ·  {t.code}" for t in self.trials])
+        self.trial_select = ttk.Combobox(setup, textvariable=self.selection, width=36, state="readonly",
+                                       values=self._trial_choices())
         self.trial_select.pack(side="left")
         self.trial_select.bind("<<ComboboxSelected>>", lambda _: self._select_trial(self.trial_select.current()))
         ttk.Button(setup, text="Participant window ↗", command=self.show_participant).pack(side="right")
@@ -682,6 +682,15 @@ class StudyApplication:
             return "Please wait for the researcher to complete all three finger frame biases before this trial."
         return "Press SPACE when you are ready to start."
 
+    def _trial_choices(self):
+        choices = []
+        position = 0
+        for trial in self.trials:
+            position += not trial.practice
+            label = "Practice" if trial.practice else f"Trial {position}"
+            choices.append(f"{label}  ·  Ref {trial.reference}  ·  {trial.code}")
+        return choices
+
     def _load_user_protocol(self, user):
         trials = trials_for_user(self.lookup_trials, user, self.user_assignments, self.task_sets)
         self.trials = trials
@@ -715,7 +724,7 @@ class StudyApplication:
             return
         self.session_path = self.session_user = self.session_metadata_path = None
         self.writer = self.trial_path = None
-        self.trial_select.configure(values=[f"{t.reference}  ·  {t.code}" for t in self.trials])
+        self.trial_select.configure(values=self._trial_choices())
         self._select_trial(0)
 
     def refresh_identity(self):
@@ -738,7 +747,7 @@ class StudyApplication:
         self._retain_trial_force_bias(index)
         self.participant_start_error = False
         self._participant_force_bias_error = False
-        self.selection.set(f"{self.trial.reference}  ·  {self.trial.code}")
+        self.selection.set(self._trial_choices()[index])
         self._participant_finger_frame_bias_error = False
         self.counter = self._new_rotation_counter()
         self.axis_tracker = RotationAxisTracker(self.trial.axis) if self.trial.axis else None
@@ -761,7 +770,8 @@ class StudyApplication:
         self.info_vars["start"].set("—")
         self.info_vars["action"].set(f"{TASK_NAMES[self.trial.task]} · {self.trial.diameter_mm} mm")
         self.refresh_identity()
-        self.part_trial.configure(text=f"Trial {trial_label}" if not self.trial.practice else f"Practice · {self.trial.reference}")
+        self.part_trial.configure(text=f"Trial {position} / {self.total_trials}" if not self.trial.practice else
+                                  f"Practice · {self.trial.reference}")
         self.part_task.configure(text=f"Trial Task: {self.trial.code}     ·     Task {task}")
         axis = f"{TASK_NAMES[self.trial.task]}  /  Object {self.trial.axis.upper()} axis"
         axis += "  /  automatic + manual counting"
@@ -1475,7 +1485,7 @@ class StudyApplication:
                 raise OSError("Timed out opening trial files.")
             if self.writer.error:
                 raise OSError(self.writer.error)
-            self.writer.add("pose", None, (pose.source_timestamp, *pose.quaternion))
+            self.writer.add("pose", None, (pose.source_timestamp, *pose.quaternion, *pose.position))
             self.bridge.begin(self.writer, self.trial.axis, neutral_deg=self.counter.neutral_deg,
                               alignment=self.alignment, baseline=self.baseline,
                               expected_bias=None if self.args.demo else bias_record)
@@ -1676,7 +1686,7 @@ class StudyApplication:
             error = "— · Waiting for motion"
         text = f"Axis error: {error}"
         if participant:
-            return f"{text}   ·   Measured axis (purple dashes)" if self.state == "recording" else text
+            return f"{text}   ·   Measured axis (black dashes)" if self.state == "recording" else text
         partial = " (partial)" if not measurement.continuous else ""
         text += f"   ·   Accumulated angle: {measurement.accumulated_angle_deg:+.1f}°{partial}"
         if self.sensor4_only:

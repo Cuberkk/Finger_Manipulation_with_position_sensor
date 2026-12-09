@@ -23,6 +23,9 @@ from utils.gui.study_model import normalize_quaternion
 
 FINGERS = ("thumb", "index", "middle")
 SENSORS = {"thumb": 1, "index": 3, "middle": 2}
+POSE_FRAMES = {None: "sensor4", **{f: f"sensor{s}" for f, s in SENSORS.items()}}
+POSE_FILES = {None: "object_orientation.csv", **{f: f"{f}_pose.csv" for f in FINGERS}}
+POSE_HEADER = ("source_timestamp_sec", "qx", "qy", "qz", "qw", "x", "y", "z")
 RAW_TOPICS = {f: f"/ERIE_Manipulation/acquisition/wrench_s{s}_uncorrected" for f, s in SENSORS.items()}
 FORCE_TOPICS = {f: f"/ERIE_Manipulation/force/force_s{s}_finger{s}" for f, s in SENSORS.items()}
 FORCE_HEADER = ("source_timestamp_sec", "Fx", "Fy", "Fz")
@@ -260,6 +263,7 @@ class PoseSample:
     quaternion: tuple
     source_timestamp: float
     arrival: float
+    position: tuple = (None, None, None)
 
 
 class TrialWriter:
@@ -283,6 +287,12 @@ class TrialWriter:
             "timestamp_event": "acquisition host read completion",
             "topics": dict(RAW_TOPICS), "sensors": dict(SENSORS),
         }
+        self.metadata["pose_schema"] = {
+            "schema_version": 2, "fields": list(POSE_HEADER),
+            "reference_frame": "polhemus_base", "quaternion_order": "xyzw",
+            "units": {"position": "m", "timestamp": "Unix seconds"},
+            "frames": {name: POSE_FRAMES[f] for f, name in POSE_FILES.items()},
+        }
         self.queue = queue.Queue(maxsize=queue_size)
         self.lock = threading.Lock()
         self.ready = threading.Event()
@@ -292,6 +302,7 @@ class TrialWriter:
         self.error = None
         self.counts = {f: 0 for f in FINGERS}
         self.raw_counts = {f: 0 for f in FINGERS}
+        self.finger_pose_counts = {f: 0 for f in FINGERS}
         self.pose_count = 0
         self.overflows = 0
         self.result = "recording"
@@ -301,10 +312,12 @@ class TrialWriter:
     def add(self, kind, finger, values):
         with self.lock:
             if (not self.accepting or kind not in ("force", "raw", "pose", "progress", "axis_error")
-                    or (kind not in ("force", "raw") and finger is not None)):
+                    or (kind not in ("force", "raw", "pose") and finger is not None)):
                 return False
             if kind in ("force", "raw") and (
                     finger not in self.counts or len(values) != (4 if kind == "force" else 7)):
+                return False
+            if kind == "pose" and (finger not in POSE_FILES or len(values) != len(POSE_HEADER)):
                 return False
             try:
                 self.queue.put_nowait((kind, finger, tuple(values)))
@@ -350,8 +363,8 @@ class TrialWriter:
                     stream.write("\n")
             specs = [(('force', f), f"{f}.csv", FORCE_HEADER) for f in FINGERS]
             specs += [(('raw', f), f"{f}_raw_force.csv", FT_HEADER) for f in FINGERS]
-            specs += [(("pose", None), "object_orientation.csv", ("source_timestamp_sec", "qx", "qy", "qz", "qw")),
-                      (("progress", None), "rotation_progress.csv", ("source_timestamp_sec", "elapsed_sec", "angle_deg", "completed_cycles", "phase")),
+            specs += [(("pose", f), name, POSE_HEADER) for f, name in POSE_FILES.items()]
+            specs += [(("progress", None), "rotation_progress.csv", ("source_timestamp_sec", "elapsed_sec", "angle_deg", "completed_cycles", "phase")),
                       (("axis_error", None), "rotation_axis_error.csv", AXIS_ERROR_HEADER)]
             for key, name, header in specs:
                 stream = (self.path / name).open("x", newline="", buffering=65536)
@@ -373,8 +386,10 @@ class TrialWriter:
                     self.counts[finger] += 1
                 elif kind == "raw":
                     self.raw_counts[finger] += 1
-                elif kind == "pose":
+                elif kind == "pose" and finger is None:
                     self.pose_count += 1
+                elif kind == "pose":
+                    self.finger_pose_counts[finger] += 1
                 if time.monotonic() - last_flush > 1.0:
                     for stream in files.values():
                         stream.flush()
@@ -399,6 +414,7 @@ class TrialWriter:
                 summary = {"result": "write_error" if self.error else self.result,
                            "finished_utc": utc_now(), "recorded_counts": dict(self.counts),
                            "raw_recorded_counts": dict(self.raw_counts), "orientation_samples": self.pose_count,
+                           "pose_recorded_counts": {**self.finger_pose_counts, "sensor4": self.pose_count},
                            "writer_queue_overflows": self.overflows, "write_error": self.error}
                 self.metadata.update(summary)
                 if metadata_stream is not None:
@@ -447,6 +463,7 @@ class PreviewWriter:
         self.error = None
         self.counts = {finger: 0 for finger in FINGERS}
         self.raw_counts = {finger: 0 for finger in FINGERS}
+        self.finger_pose_counts = {finger: 0 for finger in FINGERS}
         self.pose_count = 0
         self.overflows = 0
         self.result = "recording"
@@ -459,12 +476,16 @@ class PreviewWriter:
             if kind in ("force", "raw") and (
                     finger not in self.counts or len(values) != (4 if kind == "force" else 7)):
                 return False
+            if kind == "pose" and (finger not in POSE_FILES or len(values) != len(POSE_HEADER)):
+                return False
             if kind == "force" and finger in self.counts:
                 self.counts[finger] += 1
             elif kind == "raw" and finger in self.raw_counts:
                 self.raw_counts[finger] += 1
             elif kind == "pose" and finger is None:
                 self.pose_count += 1
+            elif kind == "pose":
+                self.finger_pose_counts[finger] += 1
             elif kind not in ("progress", "axis_error") or finger is not None:
                 return False
             return True
@@ -481,6 +502,7 @@ class PreviewWriter:
                 result=result, finished_utc=utc_now(), data_recorded=False,
                 recorded_counts=dict(self.counts), raw_recorded_counts=dict(self.raw_counts),
                 orientation_samples=self.pose_count, writer_queue_overflows=0, write_error=None,
+                pose_recorded_counts={**self.finger_pose_counts, "sensor4": self.pose_count},
             )
             self.finished.set()
 
@@ -641,22 +663,30 @@ class ROSBridge:
             self._force_release_events.clear()
             return updates
 
-    def sample_pose(self, quaternion, source_timestamp, arrival=None):
+    def sample_pose(self, quaternion, source_timestamp, arrival=None, *, position=None, finger=None):
         arrival = time.monotonic() if arrival is None else arrival
+        if finger not in POSE_FILES:
+            return
         try:
             quaternion = tuple(normalize_quaternion(quaternion))
+            if position is not None:
+                position = tuple(float(value) for value in position)
+                if len(position) != 3 or not all(math.isfinite(value) for value in position):
+                    return
             if not math.isfinite(source_timestamp):
                 return
         except (ValueError, TypeError, OverflowError):
             return
-        sample = PoseSample(quaternion, float(source_timestamp), arrival)
+        sample = PoseSample(quaternion, float(source_timestamp), arrival,
+                            (None, None, None) if position is None else position)
         with self.lock:
-            self.pose = sample
-            if len(self.poses) == self.poses.maxlen:
-                self.pose_drops += 1
-            self.poses.append(sample)
+            if finger is None:
+                self.pose = sample
+                if len(self.poses) == self.poses.maxlen:
+                    self.pose_drops += 1
+                self.poses.append(sample)
             if self.writer:
-                self.writer.add("pose", None, (source_timestamp, *quaternion))
+                self.writer.add("pose", finger, (sample.source_timestamp, *quaternion, *sample.position))
 
     def snapshot(self):
         with self.lock:
@@ -1102,6 +1132,8 @@ class ROSBridge:
                           18.0 * math.cos(now * .8 + index), 28.0 * math.sin(now * .5 + index), stamp)
                 self.sample_force("force", finger, (*values[:3], stamp), now)
                 self.sample_force("raw", finger, values, now)
+                self.sample_pose((0., 0., 0., 1.), stamp, now,
+                                 position=(.03 * (index - 1), .03, .1), finger=finger)
             with self.lock:
                 start, axis = self.demo_motion_start, self.demo_axis
                 amplitude = self.demo_neutral_deg + 10.0
@@ -1119,7 +1151,7 @@ class ROSBridge:
                 q[:3] = (baseline[3] * vector + scalar * baseline[:3]
                          + np.cross(baseline[:3], vector))
                 q[3] = baseline[3] * scalar - np.dot(baseline[:3], vector)
-            self.sample_pose(q, stamp, now)
+            self.sample_pose(q, stamp, now, position=(0., 0., .1))
             self.stop_event.wait(.01)
 
     def _run(self):
@@ -1163,26 +1195,29 @@ class ROSBridge:
                                  for finger, service in FINGER_FRAME_BIAS_SERVICES.items()}
             buffer = tf2_ros.Buffer()
             listener = tf2_ros.TransformListener(buffer, node, spin_thread=False)
-            last_stamp = None
+            last_stamps = {}
+            frames = {None: "sensor4"} if self.sensor4_only else POSE_FRAMES
 
             def receive_pose():
-                nonlocal last_stamp
-                try:
-                    transform = buffer.lookup_transform("polhemus_base", "sensor4", Time())
-                    stamp = transform.header.stamp.sec + transform.header.stamp.nanosec * 1e-9
-                    now = node.get_clock().now().nanoseconds * 1e-9
-                    if stamp == last_stamp or abs(now - stamp) > STALE_SEC:
-                        return
-                    rotation = transform.transform.rotation
-                    self.sample_pose((rotation.x, rotation.y, rotation.z, rotation.w), stamp)
-                    last_stamp = stamp
-                except tf2_ros.TransformException:
-                    pass
+                now = node.get_clock().now().nanoseconds * 1e-9
+                for finger, frame in frames.items():
+                    try:
+                        transform = buffer.lookup_transform("polhemus_base", frame, Time())
+                        stamp = transform.header.stamp.sec + transform.header.stamp.nanosec * 1e-9
+                        if stamp == last_stamps.get(finger) or abs(now - stamp) > STALE_SEC:
+                            continue
+                        rotation = transform.transform.rotation
+                        translation = transform.transform.translation
+                        self.sample_pose((rotation.x, rotation.y, rotation.z, rotation.w), stamp,
+                                         position=(translation.x, translation.y, translation.z), finger=finger)
+                        last_stamps[finger] = stamp
+                    except tf2_ros.TransformException:
+                        continue
 
             timer = node.create_timer(1.0 / self.pose_rate, receive_pose)
             self.events.put(("info", "Sensor 4 test: waiting for live sensor4 TF; ATI is disabled."
                              if self.sensor4_only else
-                             "ROS connected. Waiting for sensor4 and finger-frame force streams."))
+                             "ROS connected. Waiting for all four sensor poses and finger-frame force streams."))
             while not self.stop_event.is_set() and context.ok():
                 executor.spin_once(timeout_sec=.05)
                 if bias_client is not None:

@@ -1,4 +1,4 @@
-"""Plot user trial strips with python -m data_process.plot_latin_square."""
+"""Plot user trial strips with python -m data_process.utils.plot_latin_square."""
 
 import json
 from itertools import groupby
@@ -12,7 +12,7 @@ from matplotlib.patches import Patch, Rectangle
 from utils.gui.study_model import load_trials, trials_for_user
 
 
-STUDY_DIR = Path(__file__).resolve().parents[1] / "docs" / "user_study_docs"
+STUDY_DIR = Path(__file__).resolve().parents[2] / "docs" / "user_study_docs"
 TASK_COLORS = {"Roll": "#cf4747", "Pitch": "#318651", "Yaw": "#3b72bd", "Gait": "#92979e"}
 
 
