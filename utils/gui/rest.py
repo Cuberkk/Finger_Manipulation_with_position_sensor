@@ -16,7 +16,7 @@ from utils.gui.study_model import TrialSpec
 _KINDS = ("trials", "tasks", "objects")
 _STUDY_SETTINGS = ("SENSOR4_FROM_OBJECT",)
 _OPTIONAL_SETTINGS = ("TF_WAIT_TOLERANCE_MS", "FORCE_LIMIT_N", "TORQUE_LIMIT_NMM",
-                      "NIDAQ_SAMPLE_RATE_HZ", "LABJACK_SAMPLE_RATE_HZ",
+                      "NIDAQ_SAMPLE_RATE_HZ", "LABJACK_SAMPLE_RATE_HZ", "POSE_RATE_HZ",
                       "RELEASE_FORCE_THRESHOLD_N", "PICKUP_SEC", "HOLD_NEUTRAL_SEC",
                       "AXIAL_ERROR_THRESHOLD_DEG", "AXIAL_ERROR_MAX_EXCEEDANCE_RATIO",
                       "DEMO_SENSOR4_ONLY", "formal_target_cycles", "training_target_cycles",
@@ -26,6 +26,7 @@ DEFAULT_FORCE_LIMIT_N = 10.0
 DEFAULT_TORQUE_LIMIT_NMM = 100.0
 DEFAULT_NIDAQ_SAMPLE_RATE_HZ = 350.0
 DEFAULT_LABJACK_SAMPLE_RATE_HZ = 350.0
+DEFAULT_POSE_RATE_HZ = 200.0
 DEFAULT_RELEASE_FORCE_THRESHOLD_N = 0.5
 DEFAULT_PICKUP_SEC = 10
 DEFAULT_HOLD_NEUTRAL_SEC = 5
@@ -99,6 +100,7 @@ class StudySettings:
     display_initial_rotation: np.ndarray = field(default_factory=lambda: np.eye(3))
     finger_frame_bias_base_from_finger: np.ndarray = field(
         default_factory=lambda: np.array(DEFAULT_FINGER_FRAME_BIAS_BASE_FROM_FINGER))
+    pose_rate_hz: float = DEFAULT_POSE_RATE_HZ
 
 
 def _read_literal_settings(path: str | Path) -> dict:
@@ -255,6 +257,8 @@ def load_study_settings(path: str | Path) -> StudySettings:
             values.get("NIDAQ_SAMPLE_RATE_HZ", DEFAULT_NIDAQ_SAMPLE_RATE_HZ), "NIDAQ_SAMPLE_RATE_HZ"),
         labjack_sample_rate_hz=_positive_setting(
             values.get("LABJACK_SAMPLE_RATE_HZ", DEFAULT_LABJACK_SAMPLE_RATE_HZ), "LABJACK_SAMPLE_RATE_HZ"),
+        pose_rate_hz=_positive_setting(
+            values.get("POSE_RATE_HZ", DEFAULT_POSE_RATE_HZ), "POSE_RATE_HZ"),
         release_force_threshold_n=_positive_setting(
             values.get("RELEASE_FORCE_THRESHOLD_N", DEFAULT_RELEASE_FORCE_THRESHOLD_N),
             "RELEASE_FORCE_THRESHOLD_N"),

@@ -1,0 +1,24 @@
+1. Conscen Form (For both participant and Advisor)
+2. Scripts and instruction should be the same based on different user
+3. Check list before start
+4. Form of Receive of Gift cards
+5. If not enough gift cards, don't send and sign before ordered gift card arrived
+
+5 Male 5 Females
+
+Portion of Robotics/Haptics and Non-robotics/haptics Person to be fair
+
+Hand length and width
+Interview them for how familiar they are with Robotics and Haptics Field from 1 to 5
+Explicitly ask the user to perform their maximum range of motion for Roll, Pitch, Yaw for 50 mm/80 mm
+
+Raw force & torque data for each ati sensor
+Bias for each sensor in each trial
+Finger frame force data for each Finger
+
+Pose (xyzw & position) for Object sensor
+Pose for each micro sensors on Finger
+Calibration matrix for the finger frame in each trial
+
+Analysis:
+Run a PCA analysis for the Forces.

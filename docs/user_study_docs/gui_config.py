@@ -2,7 +2,7 @@
 # This file is read without execution. Restart the affected process after edits.
 # With --demo: True uses live Sensor 4 TF only; False simulates all sensors.
 # Sensor 4 testing disables ATI bias/release checks. Ignored without --demo.
-DEMO_SENSOR4_ONLY = False
+DEMO_SENSOR4_ONLY = True
 
 # Successful cycles required for measured and practice trials, respectively.
 # Use positive integers. Restart the GUI after edits.
@@ -24,6 +24,10 @@ HOLD_NEUTRAL_SEC = 5
 # Each publisher reads its local copy at startup. Restart it after rate changes.
 NIDAQ_SAMPLE_RATE_HZ = 600.0
 LABJACK_SAMPLE_RATE_HZ = 360.0
+
+# GUI pose polling target for all four Polhemus sensors, in Hz; finite positive.
+# Restart the GUI after edits. Actual rates depend on incoming TF updates.
+POSE_RATE_HZ = 200.0
 
 # Maximum ATI sample age while waiting for matching Polhemus TF, in milliseconds.
 # Shorter TF waits are retried silently; expired samples are dropped with a warning.

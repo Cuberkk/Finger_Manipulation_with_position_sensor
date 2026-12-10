@@ -8,12 +8,12 @@ also requires the Polhemus workspace's `install/setup.bash`.
 
 ### Sensor Mapping
 
-| Polhemus TF frame | Tracked finger / object | Corresponding ATI interface | ATI calibration |
-| --- | --- | --- | --- |
-| `sensor1` | Thumb | NI-DAQ, sensor 1 | FT44298 |
-| `sensor2` | Middle | NI-DAQ, sensor 2 | FT45281 |
-| `sensor3` | Index | LabJack, sensor 3 | FT44297 |
-| `sensor4` | Manipulated object | None | None |
+| Color | Polhemus TF frame | Tracked finger / object | Corresponding ATI interface | ATI calibration |
+| --- | --- | --- | --- | --- |
+| Green | `sensor1` | Thumb | NI-DAQ, sensor 1 | FT44298 |
+| Red | `sensor2` | Middle | NI-DAQ, sensor 2 | FT45281 |
+| Blue | `sensor3` | Index | LabJack, sensor 3 | FT44297 |
+| NA | `sensor4` | Manipulated object | None | None |
 
 Use this mapping for tracking, finger-force topics, recording, and position
 sensor calibration. Sensor 4 provides the object pose.
@@ -26,10 +26,11 @@ throughout the GUI session.
 | Order | Computer | Command | Purpose |
 | --- | --- | --- | --- |
 | 1 | Linux | `ros2 run viper_cpp viper_node` | Publish `polhemus_base -> sensor1` through `sensor4` tracking TF |
-| 2 | Windows | `python -m utils.publishers.NIDAQ_ATI_publisher` | Acquire thumb and middle ATI force/torque |
-| 3 | Linux | `python -m utils.publishers.Labjack_ATI_publisher` | Acquire index ATI force/torque |
-| 4 | Linux | `python -m utils.publishers.ATI_processing_node` | Zero all three ATI sensors and publish finger-frame force |
-| 5 | Linux | `python -m utils.gui.study_gui` | Open the researcher/participant GUI and record trials |
+| 2 | Windows | `& "C:\Scripts\sync_time.ps1"` | update the clock |
+| 3 | Windows | `python -m utils.publishers.NIDAQ_ATI_publisher` | Acquire thumb and middle ATI force/torque |
+| 4 | Linux | `python -m utils.publishers.Labjack_ATI_publisher` | Acquire index ATI force/torque |
+| 5 | Linux | `python -m utils.publishers.ATI_processing_node` | Zero all three ATI sensors and publish finger-frame force |
+| 6 | Linux | `python -m utils.gui.study_gui` | Open the researcher/participant GUI and record trials |
 
 In the Polhemus console, press lowercase **`t`** to select metres and quaternion
 orientation, then **`c`** to start continuous streaming. Confirm tracking is
@@ -38,7 +39,7 @@ synchronized clocks, and receive the Polhemus `/tf` stream.
 
 Start step 4 after both force acquisition publishers are running, with all three
 ATI sensors unloaded and stationary. Wait for successful automatic force-bias
-calibration before step 5. Before **every live measured trial**, complete a new
+calibration before step 5. Before **every live practice or measured trial**, complete a new
 advisor **Force bias** for the selected participant and trial.
 
 The GUI saves its own CSVs under `User_Study_Data/`. Standalone recorders,
@@ -284,18 +285,18 @@ The button is disabled during preparation, recording, saving, another
 bias operation, and when the processor is unavailable. It can be used during rest.
 Trial starts from the advisor or participant's Space key wait until the bias
 operation finishes, including when the force-stream requirement checkbox is unchecked.
-Before **every live measured trial**, including finger gaiting, the advisor must
+Before **every live practice or measured trial**, including finger gaiting, the advisor must
 complete a **new Force bias** for that participant and trial. Until it succeeds,
 the advisor's Start trial button is disabled and participant Space cannot start
 the countdown. Startup offsets, external bias requests, and a failed request
 that retains older offsets do not satisfy this requirement. A successful bias
 can be prepared during rest for the upcoming trial. It is consumed when the
-measured recording begins, so stopping and retrying requires another bias;
+practice or measured recording begins, so stopping and retrying requires another bias;
 cancelling only the preparation countdown does not consume it. Selecting a
-different trial or participant requires bias for that selection. Practice retains the existing active-offset checks; demo mode has no hardware
-bias requirement. The gate rechecks the active bias after the countdown before recording.
+different trial or participant requires bias for that selection. Demo mode has
+no hardware bias requirement. The gate rechecks the active bias after the countdown before recording.
 The same per-trial rule applies to all three **finger frame bias** buttons.
-Before each live measured trial, the advisor must complete a new **Thumb frame
+Before each live practice or measured trial, the advisor must complete a new **Thumb frame
 bias**, **Index frame bias**, and **Middle frame bias**, as well as **Force bias**.
 The four calibrations can be completed in any order, including during rest for
 the upcoming trial. Startup identity offsets, previous-trial calibrations, and
@@ -303,7 +304,7 @@ external frame calibrations cannot unlock a trial. Advisor Start and participant
 Space both wait for confirmed results, even when the force-stream requirement
 is unchecked. All approvals are consumed when recording starts. Cancelling only
 the countdown retains them; stopping and retrying a recorded trial requires
-all four calibrations again. Practice and demo keep their existing exemptions.
+all four calibrations again. Demo mode remains exempt from hardware calibration.
 
 Demo mode displays the button disabled and never sends a hardware request. The
 GUI controls an independently running central processor; start it as described
@@ -395,7 +396,7 @@ start the processing node with `--ros-args -p bias_on_start:=false`.
 
 Existing NI-DAQ, LabJack and central bias CSV/JSON files are kept together under
 `utils/sensor_bias/`. Restart the central processing node after this path change
-so future calibrations use the new directory. Per-trial `force_bias.json`
+so future calibrations use the new directory. Per-trial `force_pose_biases.json`
 snapshots remain beside their GUI recordings under `User_Study_Data/`.
 
 Central parameters include `bias_time_sec` (5.0), `bias_warmup_sec` (0.5),
@@ -463,7 +464,7 @@ The **User ID** selector lists the users in [user_set_assignments.json](docs/use
 
 ### Trial Sequence
 
-Practice and formal trials follow the selected user's set order, with the configured rest between trials. Rest still depends on the next boundary: object changes use `objects`, task changes use `tasks`, and repetitions of the same task/object use `trials`. The current sets alternate tasks between consecutive trials, so most rests use `tasks`. Every trial starts with pickup and neutral preparation, then counts **neutral → positive → neutral → negative → neutral** cycles. The advisor can adjust **Neutral ±°**. Before each live formal trial, complete a new **Force bias**; then the participant presses **Space** or the advisor selects **Start trial**. There is no movement-range measurement or target-angle setting.
+Practice and formal trials follow the selected user's set order, with the configured rest between trials. Rest still depends on the next boundary: object changes use `objects`, task changes use `tasks`, and repetitions of the same task/object use `trials`. The current sets alternate tasks between consecutive trials, so most rests use `tasks`. Every trial starts with pickup and neutral preparation, then counts **neutral → positive → neutral → negative → neutral** cycles. The advisor can adjust **Neutral ±°**. Before each live practice or formal trial, complete new **Force bias** and all three **finger frame biases**; then the participant presses **Space** or the advisor selects **Start trial**. There is no movement-range measurement or target-angle setting.
 
 Finger gaiting (`G`) uses the same object-Z angle and automatic cycle criteria as yaw. The researcher can also credit a cycle with **+1** during a gaiting trial; this clears the unfinished automatic sequence and preserves the angle reference.
 
@@ -487,8 +488,9 @@ its existing result and data. Archive collisions receive a unique suffix; an
 archive failure stops the restart and leaves the data available for review.
 The current trial remains selected, completed cycles reset to zero, and pickup
 and neutral preparation begin again.
-A restarted live measured recording needs a new advisor Force bias before it can
-start; restarting only an unfinished preparation retains its unused bias approval.
+A restarted live practice or measured recording needs new advisor Force bias and
+all three finger frame biases before it can start; restarting only an unfinished
+preparation retains its unused calibration approvals.
 Demo previews restart without creating archive folders or files.
 
 ### Cycle Quality
@@ -535,7 +537,7 @@ in session and trial metadata.
 
 The participant window has a white background and displays trial/task information, overall progress, the object mesh, and only the current target axis. The instruction row shows the next rotation phase; no five-step sequence strip is displayed. The selected 50 mm or 80 mm mesh follows sensor 4 orientation relative to the reference captured when pickup preparation starts, converted using the configured sensor-to-object mounting relationship. Roll, pitch, and yaw show only the object's moving X, Y, and Z axis respectively; the other two axis arrows and labels are hidden. Finger gaiting shows only the moving Z axis because its gaiting movement is around object Z. The visible target axis retains its highlight and curved rotation cue, and follows the object as the participant adjusts their wrist. This display applies to practice, preparation, and measured trials as applicable, and updates when the selected task changes.
 
-With the participant window focused, press **Space** to start the selected trial once its start requirements are met. After completing the configured number of cycles and saving the data, the participant automatically enters a rest period. In either mode, press **Space** during rest to skip its remainder; the next preparation countdown starts only when its requirements, including a new advisor Force bias for a live measured trial, are satisfied. When rest finishes naturally, press **Space** when ready to proceed. If Force bias is still required, the participant display asks them to wait for the researcher. Every start first shows **Pick up the object**, then **Hold the object at neutral**, each with a circular countdown. Their durations come from `PICKUP_SEC` and `HOLD_NEUTRAL_SEC` in `gui_config.py`, defaulting to **10 seconds** and **5 seconds**. A fresh orientation baseline is captured only after both stages finish; pickup motion contributes no trial data. This applies to practice and measured trials, using either Space or the advisor's Start button. The advisor can cancel preparation during either stage. In live mode, Space is ignored during preparation, recording, and saving; holding Space does not submit repeated requests. Early stops and save errors require the researcher to select or restart a trial. After the last trial, the participant sees a completion message.
+With the participant window focused, press **Space** to start the selected trial once its start requirements are met. After completing the configured number of cycles and saving the data, the participant automatically enters a rest period. In either mode, press **Space** during rest to skip its remainder; the next preparation countdown starts only when its requirements, including new advisor Force bias and all three finger frame biases for a live practice or measured trial, are satisfied. When rest finishes naturally, press **Space** when ready to proceed. If Force bias is still required, the participant display asks them to wait for the researcher. Every start first shows **Pick up the object**, then **Hold the object at neutral**, each with a circular countdown. Their durations come from `PICKUP_SEC` and `HOLD_NEUTRAL_SEC` in `gui_config.py`, defaulting to **10 seconds** and **5 seconds**. A fresh orientation baseline is captured only after both stages finish; pickup motion contributes no trial data. This applies to practice and measured trials, using either Space or the advisor's Start button. The advisor can cancel preparation during either stage. In live mode, Space is ignored during preparation, recording, and saving; holding Space does not submit repeated requests. Early stops and save errors require the researcher to select or restart a trial. After the last trial, the participant sees a completion message.
 
 Edit these preparation settings in [gui_config.py](docs/user_study_docs/gui_config.py)
 and restart the GUI to apply them:
@@ -691,7 +693,7 @@ tests go under `User_Study_Data/demo/sensor4_only/` by default (or
 `sensor4_only: true`, `orientation_source: "live_sensor4_tf"`,
 `force_source: "disabled"` and disabled release detection. Orientation,
 axis-error and progress CSVs contain real tracking-derived data, including
-Sensor 4 position in `object_orientation.csv`. The three finger-pose CSVs and force CSVs
+Sensor 4 position in `s4_raw_object_pose.csv`. The three finger-pose CSVs and force CSVs
 retain their headers with no data rows, and the bias snapshot states that
 force acquisition was disabled. Missing ATI data does not trigger review
 warnings in this mode. Unchecking saving runs without creating files.
@@ -724,6 +726,7 @@ settings can be written as:
 NIDAQ_SAMPLE_RATE_HZ = 350.0
 LABJACK_SAMPLE_RATE_HZ = 350.0
 TF_WAIT_TOLERANCE_MS = 500.0
+POSE_RATE_HZ = 200.0
 RELEASE_FORCE_THRESHOLD_N = 0.5
 FORCE_LIMIT_N = 10.0
 TORQUE_LIMIT_NMM = 100.0
@@ -732,6 +735,12 @@ TORQUE_LIMIT_NMM = 100.0
 Each chart limit is a finite positive number. A force limit of `10.0` displays
 both +5 N and −5 N as half-length bars, colored red and blue respectively.
 Restart the GUI to apply chart or study-setting changes.
+`POSE_RATE_HZ` is a finite positive target for polling the latest TF of all four
+Polhemus sensors; its default is 200 Hz. The GUI uses this rate for pose recording
+and the simulated demo, and computes axial error from each queued Sensor 4 pose.
+Incoming TF updates and ROS scheduling determine the achieved live rate;
+duplicate and stale TF samples are skipped. Session and trial metadata record
+the target under `configured_pose_rate_hz`.
 Restart the NI-DAQ or LabJack publisher to apply its changed sampling/publication
 rate. Each acquisition computer reads its own repository copy of `gui_config.py`.
 Restart `ATI_processing_node` to apply a changed TF tolerance. Its default is
@@ -756,7 +765,7 @@ T = [[-0.5,      sqrt(3)/2,  0],
 
 ### Orientation and Rotation Feedback
 
-The displayed mesh uses `M = T.T @ R_pickup.T @ Rt @ T`, where `R_pickup` is the sensor-4 rotation at pickup preparation start and `Rt` is its current rotation. Measurement uses its separate neutral reference `C = T.T @ R0.T @ Rt @ T`, with `R0` captured at the end of neutral preparation. Cycle counting uses consecutive poses: `D = C_previous.T @ C_current = T.T @ R_previous.T @ R_current @ T`. Each step's signed twist is measured about the previous object frame's task axis and added to the cycle angle in `rotation_progress.csv`. Thus yaw follows object Z even after object Z has tilted away from its initial direction. Start normally with `python -m utils.gui.study_gui`; no alignment argument is required. Trial metadata stores `object_to_sensor4_matrix`, `rotation_frame: "moving_object"`, `mesh_rotation_frame: "pickup_object"`, the pickup reference in `mesh_baseline_xyzw` and `mesh_baseline_source_timestamp_sec`, and the cycle-angle definition/reset policy. The existing `mesh_to_sensor4_matrix` field holds the same mounting rotation. `baseline_xyzw` still records measurement neutral, and `object_orientation.csv` retains the original sensor-4 quaternions and position in `polhemus_base`.
+The displayed mesh uses `M = T.T @ R_pickup.T @ Rt @ T`, where `R_pickup` is the sensor-4 rotation at pickup preparation start and `Rt` is its current rotation. Measurement uses its separate neutral reference `C = T.T @ R0.T @ Rt @ T`, with `R0` captured at the end of neutral preparation. Cycle counting uses consecutive poses: `D = C_previous.T @ C_current = T.T @ R_previous.T @ R_current @ T`. Each step's signed twist is measured about the previous object frame's task axis and added to the cycle angle in `rotation_progress.csv`. Thus yaw follows object Z even after object Z has tilted away from its initial direction. Start normally with `python -m utils.gui.study_gui`; no alignment argument is required. Trial metadata stores `object_to_sensor4_matrix`, `rotation_frame: "moving_object"`, `mesh_rotation_frame: "pickup_object"`, the pickup reference in `mesh_baseline_xyzw` and `mesh_baseline_source_timestamp_sec`, and the cycle-angle definition/reset policy. The existing `mesh_to_sensor4_matrix` field holds the same mounting rotation. `baseline_xyzw` still records measurement neutral, and `s4_raw_object_pose.csv` retains the original sensor-4 quaternions and position in `polhemus_base`.
 
 Both windows show **Axis error** during a rotation trial. The participant's angle row shows the cycle angle and neutral band. The participant's digital twin shows the measured rotation axis as a black dashed line through the model origin whenever the latest displayed pose has a valid estimate. The measured axis is drawn above the target frame. The solid arrow marks the target axis. **Accumulated angle** appears in the advisor window and remains recorded in the trial data. Finger gaiting shows the same Z-axis guide, angle summary, and axis-error feedback as yaw, with a footer identifying automatic and manual counting.
 
@@ -785,19 +794,22 @@ User_Study_Data/
     │   │   │   └── Trial0_20261104_170501_123456/
     │   │   ├── Practice_20261104_170300_123456/
     │   │   └── Trial0_20261104_171501_123456/
-    │   │       ├── thumb.csv
-    │   │       ├── index.csv
-    │   │       ├── middle.csv
-    │   │       ├── thumb_raw_force.csv
-    │   │       ├── index_raw_force.csv
-    │   │       ├── middle_raw_force.csv
-    │   │       ├── thumb_pose.csv
-    │   │       ├── index_pose.csv
-    │   │       ├── middle_pose.csv
-    │   │       ├── object_orientation.csv
+    │   │       ├── finger_forces/
+    │   │       │   ├── thumb.csv
+    │   │       │   ├── index.csv
+    │   │       │   └── middle.csv
+    │   │       ├── raw_forces/
+    │   │       │   ├── thumb_raw_force.csv
+    │   │       │   ├── index_raw_force.csv
+    │   │       │   └── middle_raw_force.csv
+    │   │       ├── polhemus_sensors_poses/
+    │   │       │   ├── s1_raw_thumb_pose.csv
+    │   │       │   ├── s3_raw_index_pose.csv
+    │   │       │   ├── s2_raw_middle_pose.csv
+    │   │       │   └── s4_raw_object_pose.csv
     │   │       ├── rotation_progress.csv
     │   │       ├── rotation_axis_error.csv
-    │   │       ├── force_bias.json
+    │   │       ├── force_pose_biases.json
     │   │       └── trial_metadata.json
     │   ├── Pitch/
     │   ├── Yaw/
@@ -808,7 +820,7 @@ User_Study_Data/
 
 Participant folders retain the existing numeric naming: `user01`, `1`, and `001` resolve to `User001`; other named identifiers retain their validated spelling. The GUI's user selector uses the exact IDs from the assignments JSON. The same participant directory is reused after restarting the GUI.
 
-The lookup row determines the rest of the path. `Diameter` selects a folder such as `50mm/`, and `Task` selects `Roll/`, `Pitch/`, `Yaw/`, or `Gait/`. Both statuses save directly in this size/task directory. For `Status: Formal`, trial folders use `Trial_Number` directly, without adding one: the current values produce `Trial0_<timestamp>` through `Trial9_<timestamp>`. For `Status: Practice`, rows have `Trial_Number: NA` and use `Practice_<timestamp>`. Metadata uses `storage_layout_version: 4`, preserves the lookup fields under `trial_lookup`, and records the unmodified formal number under `task_trial_number`. Existing recordings remain at their original paths.
+The lookup row determines the rest of the path. `Diameter` selects a folder such as `50mm/`, and `Task` selects `Roll/`, `Pitch/`, `Yaw/`, or `Gait/`. Both statuses save directly in this size/task directory. For `Status: Formal`, trial folders use `Trial_Number` directly, without adding one: the current values produce `Trial0_<timestamp>` through `Trial9_<timestamp>`. For `Status: Practice`, rows have `Trial_Number: NA` and use `Practice_<timestamp>`. New metadata uses `storage_layout_version: 5`, preserves the lookup fields under `trial_lookup`, and records the unmodified formal number under `task_trial_number`. Version 5 groups sensor CSVs into the three subdirectories shown above and names the bias snapshot `force_pose_biases.json`. Existing recordings retain their original paths and layout versions.
 
 Timestamps use `%Y%m%d_%H%M%S_%f` (local date, time and microseconds). When a new recording of the same local trial starts, all previous active folders for that trial move intact into the same size/task directory's `Archive/`. Their CSVs, bias snapshots and metadata are preserved. Different users, trials, sizes and tasks are unaffected. Archive-name collisions receive a suffix such as `_02`; archive failures stop the new recording and attempt to restore already moved folders. Practice and formal attempts are matched separately by their folder prefixes, so rerecording either leaves the other in place. Existing legacy datasets remain in `data/`; new GUI recordings use `User_Study_Data/`.
 
@@ -820,10 +832,10 @@ names. Existing tracked practice files are removed from the index only; their
 local recordings remain intact. Measured trials remain eligible for tracking.
 Demo recordings under `User_Study_Data/demo/` are also ignored.
 
-The finger CSVs `thumb.csv`, `index.csv` and `middle.csv` contain
+The finger CSVs in `finger_forces/`, named `thumb.csv`, `index.csv` and `middle.csv`, contain
 `source_timestamp_sec, Fx, Fy, Fz`, storing bias-corrected finger-frame force in N.
-The matching `thumb_raw_force.csv`, `index_raw_force.csv` and
-`middle_raw_force.csv` contain `source_timestamp_sec, Fx, Fy, Fz, Tx, Ty, Tz`.
+The matching files in `raw_forces/` are `thumb_raw_force.csv`, `index_raw_force.csv`
+and `middle_raw_force.csv`. They contain `source_timestamp_sec, Fx, Fy, Fz, Tx, Ty, Tz`.
 They subscribe directly to `/ERIE_Manipulation/acquisition/wrench_sN_uncorrected`
 and save ATI factory-calibrated force/torque in each sensor's own axes, with
 **no bias subtraction and no coordinate transformation**. Raw torque is in N·mm.
@@ -831,7 +843,7 @@ All timestamps remain acquisition-host Unix read-completion times. Existing
 seven-column finger recordings are preserved; new finger-force files omit
 torque columns rather than filling them with zeros.
 
-At the start of each saved trial, after the countdown, `force_bias.json` records one immutable copy of the active processor's three six-axis bias vectors, calibration metadata, processor identity, bias generation, component order and units. The same snapshot is included under `force_bias` in `trial_metadata.json`. Bias vectors use sensor keys `"1"` (thumb/NI-DAQ), `"2"` (middle/NI-DAQ), and `"3"` (index/LabJack), each ordered `[Fx, Fy, Fz, Tx, Ty, Tz]`. Subsequent force-bias operations do not replace an earlier trial's snapshot. A bias change during recording flags that trial for review. Offline ATI-axis correction is `corrected_FT = saved_raw_FT - trial_bias` when the trial used that calibration throughout.
+At the start of each saved trial, after the countdown, `force_pose_biases.json` records one immutable copy of the active processor's three six-axis bias vectors, calibration metadata, processor identity, bias generation, component order, units and finger-frame calibration under `finger_frames`. The same snapshot is included under `force_bias` in `trial_metadata.json`. Bias vectors use sensor keys `"1"` (thumb/NI-DAQ), `"2"` (middle/NI-DAQ), and `"3"` (index/LabJack), each ordered `[Fx, Fy, Fz, Tx, Ty, Tz]`. Subsequent force-bias operations do not replace an earlier trial's snapshot. A bias change during recording flags that trial for review. Offline ATI-axis correction is `corrected_FT = saved_raw_FT - trial_bias` when the trial used that calibration throughout.
 
 New trial metadata describes the four-column finger data in `finger_force_schema`
 and marks Raw data using `raw_force_schema.schema_version: 2`,
@@ -840,14 +852,14 @@ including their original torque columns or bias-corrected Raw files, are
 preserved. Demo recordings identify the bias snapshot as simulated, and demo
 preview continues to write no files.
 
-Four pose CSVs store `source_timestamp_sec, qx, qy, qz, qw, x, y, z`:
+Four pose CSVs in `polhemus_sensors_poses/` store `source_timestamp_sec, qx, qy, qz, qw, x, y, z`:
 
 | CSV | Polhemus TF child frame |
 |---|---|
-| `thumb_pose.csv` | `sensor1` |
-| `index_pose.csv` | `sensor3` |
-| `middle_pose.csv` | `sensor2` |
-| `object_orientation.csv` | `sensor4` |
+| `s1_raw_thumb_pose.csv` | `sensor1` |
+| `s3_raw_index_pose.csv` | `sensor3` |
+| `s2_raw_middle_pose.csv` | `sensor2` |
+| `s4_raw_object_pose.csv` | `sensor4` |
 
 Positions are in metres relative to `polhemus_base`; quaternions use ROS
 `xyzw` order and describe each sensor's orientation in that same frame.
@@ -957,14 +969,14 @@ and torque remain in their acquisition frame; processed outputs contain only
 Finger frame offsets default to identity and all three TF
 children are published at startup, aligned with their sensor parents. Force
 output can proceed without finger frame bias once force zeroing is ready;
-starting a live measured GUI trial still requires fresh advisor frame biases
+starting any live practice or measured GUI trial requires fresh advisor frame biases
 for all three fingers. Advisor status shows `new bias required` for each finger
-until its upcoming-trial calibration is confirmed. Practice can use the
-`identity default` without a frame bias. Frame offsets remain active until
+until its upcoming-trial calibration is confirmed. Practice also requires all
+three fresh frame biases. Frame offsets remain active until
 recalibrated or the processor exits; a restart
 restores identity defaults. Repeat frame bias when calibrated axes are needed
 for a new participant or changed sensor mounting. Per-trial
-`finger_frame_calibration` metadata and `force_bias.json`
+`finger_frame_calibration` metadata and `force_pose_biases.json`
 record the active offsets, reference matrix, calibration timestamps, and
 generations; generation 0 identifies the identity default. Recalibration detected
 during recording flags the trial for review.

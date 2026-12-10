@@ -19,12 +19,14 @@ import numpy as np
 
 from utils.gui.force_history import ForceHistory, ForceHistorySample
 from utils.gui.force_release import total_force_magnitude
+from utils.gui.rest import DEFAULT_POSE_RATE_HZ
 from utils.gui.study_model import normalize_quaternion
 
 FINGERS = ("thumb", "index", "middle")
 SENSORS = {"thumb": 1, "index": 3, "middle": 2}
 POSE_FRAMES = {None: "sensor4", **{f: f"sensor{s}" for f, s in SENSORS.items()}}
-POSE_FILES = {None: "object_orientation.csv", **{f: f"{f}_pose.csv" for f in FINGERS}}
+POSE_FILES = {None: "s4_raw_object_pose.csv",
+              **{f: f"s{s}_raw_{f}_pose.csv" for f, s in SENSORS.items()}}
 POSE_HEADER = ("source_timestamp_sec", "qx", "qy", "qz", "qw", "x", "y", "z")
 RAW_TOPICS = {f: f"/ERIE_Manipulation/acquisition/wrench_s{s}_uncorrected" for f, s in SENSORS.items()}
 FORCE_TOPICS = {f: f"/ERIE_Manipulation/force/force_s{s}_finger{s}" for f, s in SENSORS.items()}
@@ -356,18 +358,20 @@ class TrialWriter:
             metadata_stream.write(json.dumps(initial_metadata, indent=2))
             metadata_stream.flush()
             if initial_metadata.get("force_bias") is not None:
-                # Immutable start-of-recording offsets live beside the raw CSVs.
+                # Force and finger-frame biases share one immutable snapshot.
                 # Never append taring updates or rewrite this file at trial end.
-                with (self.path / "force_bias.json").open("x", encoding="utf-8") as stream:
+                with (self.path / "force_pose_biases.json").open("x", encoding="utf-8") as stream:
                     json.dump(initial_metadata["force_bias"], stream, indent=2, allow_nan=False)
                     stream.write("\n")
-            specs = [(('force', f), f"{f}.csv", FORCE_HEADER) for f in FINGERS]
-            specs += [(('raw', f), f"{f}_raw_force.csv", FT_HEADER) for f in FINGERS]
-            specs += [(("pose", f), name, POSE_HEADER) for f, name in POSE_FILES.items()]
+            specs = [(('force', f), f"finger_forces/{f}.csv", FORCE_HEADER) for f in FINGERS]
+            specs += [(('raw', f), f"raw_forces/{f}_raw_force.csv", FT_HEADER) for f in FINGERS]
+            specs += [(("pose", f), f"polhemus_sensors_poses/{name}", POSE_HEADER) for f, name in POSE_FILES.items()]
             specs += [(("progress", None), "rotation_progress.csv", ("source_timestamp_sec", "elapsed_sec", "angle_deg", "completed_cycles", "phase")),
                       (("axis_error", None), "rotation_axis_error.csv", AXIS_ERROR_HEADER)]
             for key, name, header in specs:
-                stream = (self.path / name).open("x", newline="", buffering=65536)
+                path = self.path / name
+                path.parent.mkdir(exist_ok=True)
+                stream = path.open("x", newline="", buffering=65536)
                 files[key] = stream
                 writers[key] = csv.writer(stream)
                 writers[key].writerow(header)
@@ -512,7 +516,7 @@ class PreviewWriter:
 
 class ROSBridge:
     """Own ROS callbacks on a worker; Tk reads snapshots and bounded histories."""
-    def __init__(self, demo, events, pose_rate=60.0, *, release_force_threshold_n=0.5,
+    def __init__(self, demo, events, pose_rate=DEFAULT_POSE_RATE_HZ, *, release_force_threshold_n=0.5,
                  sensor4_only=False):
         if isinstance(release_force_threshold_n, bool) or not isinstance(release_force_threshold_n, Real):
             raise ValueError("Release force threshold must be a finite positive number in N.")
@@ -1152,7 +1156,7 @@ class ROSBridge:
                          + np.cross(baseline[:3], vector))
                 q[3] = baseline[3] * scalar - np.dot(baseline[:3], vector)
             self.sample_pose(q, stamp, now, position=(0., 0., .1))
-            self.stop_event.wait(.01)
+            self.stop_event.wait(1.0 / self.pose_rate)
 
     def _run(self):
         if self.demo and not self.sensor4_only:

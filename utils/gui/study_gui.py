@@ -155,6 +155,7 @@ class StudyApplication:
             "orientation_source": "live_sensor4_tf" if not args.demo or self.sensor4_only else "simulated",
             "force_source": "disabled" if self.sensor4_only else "simulated" if args.demo else "live",
             "configured_tf_wait_tolerance_ms": settings.tf_wait_tolerance_ms,
+            "configured_pose_rate_hz": settings.pose_rate_hz,
             "release_force_threshold_n": settings.release_force_threshold_n,
             "rotation_cycle_quality": self._cycle_quality_metadata(),
             "preparation_seconds": {"pickup": self.pickup_sec, "hold_neutral": self.hold_neutral_sec},
@@ -245,7 +246,7 @@ class StudyApplication:
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.root.after(50, self.tick)
         # Start the worker last: widget construction failures cannot orphan it.
-        self.bridge = ROSBridge(args.demo, self.events,
+        self.bridge = ROSBridge(args.demo, self.events, pose_rate=settings.pose_rate_hz,
                                 release_force_threshold_n=self.release_force_threshold_n,
                                 sensor4_only=self.sensor4_only)
         self.user.trace_add("write", lambda *_: self.user_changed())
@@ -770,8 +771,9 @@ class StudyApplication:
         self.info_vars["start"].set("—")
         self.info_vars["action"].set(f"{TASK_NAMES[self.trial.task]} · {self.trial.diameter_mm} mm")
         self.refresh_identity()
-        self.part_trial.configure(text=f"Trial {position} / {self.total_trials}" if not self.trial.practice else
-                                  f"Practice · {self.trial.reference}")
+        self.part_trial.configure(
+            text=(f"Trial {position} / {self.total_trials}" if not self.trial.practice else
+                  f"Practice · {self.trial.reference}") + f" · {TASK_NAMES[self.trial.task]}")
         self.part_task.configure(text=f"Trial Task: {self.trial.code}     ·     Task {task}")
         axis = f"{TASK_NAMES[self.trial.task]}  /  Object {self.trial.axis.upper()} axis"
         axis += "  /  automatic + manual counting"
@@ -922,9 +924,8 @@ class StudyApplication:
         return bool(force_bias and (force_bias.get("pending") or force_bias.get("busy")))
 
     def _requires_trial_force_bias(self, index=None):
-        """Require a new advisor bias before every live measured trial."""
-        trial = self.trials[self.index if index is None else index]
-        return not self.args.demo and not trial.practice
+        """Require new advisor calibrations before every live trial, including practice."""
+        return not self.args.demo
 
     def _trial_force_bias_scope(self, index):
         return self.user.get().strip(), index
@@ -991,7 +992,7 @@ class StudyApplication:
             self._participant_force_bias_error = True
             if self._force_bias_busy(snapshot):
                 raise ValueError("Force bias is in progress. Keep all 3 sensors unloaded and wait before starting.")
-            raise ValueError("Complete a new Force bias in the advisor before each measured trial.")
+            raise ValueError("Complete a new Force bias in the advisor before each practice or measured trial.")
 
     def request_force_bias(self):
         """Queue one shared force bias request; completion arrives in later snapshots."""
@@ -1064,7 +1065,7 @@ class StudyApplication:
         if (self._requires_trial_force_bias(index)
                 and not self._trial_finger_frame_bias_ready(index, snapshot=snapshot)):
             self._participant_finger_frame_bias_error = True
-            raise ValueError("Complete new Thumb, Index, and Middle frame bias in the advisor before each measured trial.")
+            raise ValueError("Complete new Thumb, Index, and Middle frame bias in the advisor before each practice or measured trial.")
 
     def request_finger_frame_bias(self, finger):
         if (finger not in FINGERS or self.args.demo or self.closing
@@ -1164,7 +1165,7 @@ class StudyApplication:
                 if (self.state in ("ready", "finished", "resting")
                         and self._requires_trial_force_bias(target)
                         and not self._trial_force_bias_ready(target, force_bias=status)):
-                    text = "New Force bias required before this measured trial · unload sensors and click Force bias."
+                    text = "New Force bias required before this trial · unload sensors and click Force bias."
             else:
                 text = "Force bias needed · keep sensors unloaded and click Force bias."
         if getattr(self, "force_bias_label", None) is not None:
@@ -1381,7 +1382,7 @@ class StudyApplication:
                            "rest_config_file": str(self.args.rest_config), "rest_seconds": asdict(self.rest_times),
                            **config_metadata, **protocol_metadata,
                            "object_to_sensor4_matrix": self.alignment.tolist(),
-                           "storage_layout_version": 4, "participant_directory": session_path.name,
+                           "storage_layout_version": 5, "participant_directory": session_path.name,
                            "trial_lookup": [t.lookup_fields for t in self.trials],
                            "trials": [asdict(t) for t in self.trials]}
                 session_metadata_path.write_text(json.dumps(session, indent=2), encoding="utf-8")
@@ -1474,7 +1475,7 @@ class StudyApplication:
                         "raw_topics": RAW_TOPICS, "raw_axes": "ATI sensor frame", "raw_bias_applied": False,
                         "force_bias": bias_record,
                         "finger_frame_calibration": deepcopy(self._finger_frames_recording),
-                        "storage_layout_version": 4, "task_trial_number": self.trial.repetition,
+                        "storage_layout_version": 5, "task_trial_number": self.trial.repetition,
                         "participant_directory": self.session_path.name if recording_enabled else None,
                         "session_metadata_file": (self.session_metadata_path.relative_to(self.session_path).as_posix()
                                                   if recording_enabled else None),
