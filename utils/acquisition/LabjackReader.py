@@ -25,6 +25,11 @@ class LabjackATIReader:
         self.sensor_len = 6
         self.handle = None
         self.stream_start = False
+        self.device_backlog = 0
+        self.ljm_backlog = 0
+        self.peak_device_backlog = 0
+        self.peak_ljm_backlog = 0
+        self.skipped_backlog_scans = 0
         self._requested_scan_rate = self._positive_number(aq_rate, "aq_rate")
         try:
             self.handle = ljm.openS("T7", "ANY", "ANY")
@@ -112,11 +117,22 @@ class LabjackATIReader:
             sample = self.calibration_matrix @ voltages
         return sample if np.isfinite(sample).all() else None
 
+    def _read_stream_scan(self):
+        data, self.device_backlog, self.ljm_backlog = ljm.eStreamRead(self.handle)
+        self.peak_device_backlog = max(self.peak_device_backlog, self.device_backlog)
+        self.peak_ljm_backlog = max(self.peak_ljm_backlog, self.ljm_backlog)
+        return data
+
     def stream_read(self):
-        """Return the latest valid uncorrected 6-vector, or None for a skipped scan."""
-        data = ljm.eStreamRead(self.handle)
-        # LJM returns scan-interleaved channels: [scan0_ch0..5, scan1_ch0..5].
-        return self._calibrate_voltages(data[0])
+        """Calibrate only the newest scan buffered at the first read."""
+        data = self._read_stream_scan()
+        # One scan per read. Freeze the host backlog so arrivals during the
+        # drain stay queued for the next callback. Device scans may still be in transit.
+        initial_backlog = self.ljm_backlog
+        for _ in range(initial_backlog):
+            data = self._read_stream_scan()
+            self.skipped_backlog_scans += self.scans_per_read
+        return self._calibrate_voltages(data)
 
     def straight_read(self):
         """Read one command-response scan with the same factory calibration."""

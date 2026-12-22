@@ -31,8 +31,9 @@ from utils.gui.rest import (
     DEFAULT_AXIAL_ERROR_MAX_EXCEEDANCE_RATIO, DEFAULT_AXIAL_ERROR_THRESHOLD_DEG,
     DEFAULT_RELEASE_FORCE_THRESHOLD_N, RestCountdown, load_study_settings,
 )
-from utils.gui.rest_view import RestCountdownView
+from utils.gui.rest_view import REST_TITLES, RestCountdownView
 from utils.gui.shutdown import ShutdownSignals
+from utils.gui.study_progress import StudyProgress
 from utils.gui.study_model import (
     RotationAxisTracker, RotationCounter, load_trials, trials_for_user,
     relative_rotation,
@@ -237,7 +238,7 @@ class StudyApplication:
         self.axis_motion_label = tk.StringVar(value="Axis error: — · Start trial to measure")
         self._build_researcher()
         self._build_participant()
-        self._select_trial(0)
+        self._resume_study()
         self.advisor_fonts = ResponsiveFonts(root, base_size=(1240, 1080), on_scale=self._scale_advisor)
         self.participant_fonts = ResponsiveFonts(self.participant, base_size=(1000, 850), on_scale=self._scale_participant)
         for window in (root, self.participant):
@@ -571,6 +572,13 @@ class StudyApplication:
                 and ((self.writer.result == "completed" and self.count >= self.target_cycles)
                      or (self.writer.result == "demo_skipped" and self.args.demo)))
 
+    def _next_trial_index(self):
+        """Skip previously saved trials when resuming a partially completed schedule."""
+        progress = getattr(self, "study_progress", None)
+        if progress is not None and self.trial.reference in progress.completed_at:
+            return progress.next_index
+        return self.index + 1 if self.index + 1 < len(self.trials) else None
+
     def participant_proceed(self, event=None):
         if self.closing:
             return "break"
@@ -603,26 +611,29 @@ class StudyApplication:
         if self.state not in ("ready", "finished"):
             return "break"
         if self.state == "finished":
-            if not self._completed_trial_saved() or self.index == len(self.trials) - 1:
+            next_index = self._next_trial_index()
+            if not self._completed_trial_saved() or next_index is None:
                 return "break"
             self._participant_force_bias_error = False
             try:
                 # Keep the completed trial selected if settings or sensors
                 # currently prevent starting the next one.
-                self._check_trial_force_bias(self.bridge.snapshot(), index=self.index + 1)
-                self._check_trial_finger_frame_bias(self.bridge.snapshot(), index=self.index + 1)
+                self._check_trial_force_bias(self.bridge.snapshot(), index=next_index)
+                self._check_trial_finger_frame_bias(self.bridge.snapshot(), index=next_index)
                 self._prepare_trial_start()
             except (ValueError, OverflowError) as exc:
                 self.notice.set(str(exc))
                 self.participant_start_error = True
                 return "break"
-            self._select_trial(self.index + 1)
+            self._select_trial(next_index)
         self.start_trial()
         return "break"
 
     def participant_instruction(self, now, tracking):
         if getattr(self, "protocol_error", None):
             return "Please ask the researcher to select a user ID with a valid trial assignment."
+        if self.state == "complete":
+            return "Study complete. Thank you!"
         if self._force_bias_busy() and self.state not in ("recording", "saving"):
             return "Force bias is in progress. Keep all force sensors unloaded and wait for the researcher."
         if self._finger_frame_bias_snapshot().get("pending") and self.state not in ("recording", "saving"):
@@ -668,13 +679,14 @@ class StudyApplication:
         if self.state == "finished":
             if not self._completed_trial_saved():
                 return "Please wait for the researcher."
-            if self.index == len(self.trials) - 1:
+            next_index = self._next_trial_index()
+            if next_index is None:
                 return "Study complete. Thank you!"
-            if (self._requires_trial_force_bias(self.index + 1)
-                    and not self._trial_force_bias_ready(self.index + 1)):
+            if (self._requires_trial_force_bias(next_index)
+                    and not self._trial_force_bias_ready(next_index)):
                 return "Trial complete. Please wait for the researcher to complete Force bias before the next trial."
-            if (self._requires_trial_force_bias(self.index + 1)
-                    and not self._trial_finger_frame_bias_ready(self.index + 1)):
+            if (self._requires_trial_force_bias(next_index)
+                    and not self._trial_finger_frame_bias_ready(next_index)):
                 return "Trial complete. Please wait for the researcher to complete all three finger frame biases before the next trial."
             return "Trial complete. Press SPACE when you are ready for the next trial."
         if self._requires_trial_force_bias() and not self._trial_force_bias_ready():
@@ -726,7 +738,52 @@ class StudyApplication:
         self.session_path = self.session_user = self.session_metadata_path = None
         self.writer = self.trial_path = None
         self.trial_select.configure(values=self._trial_choices())
-        self._select_trial(0)
+        self._resume_study()
+
+    def _resume_study(self):
+        self.study_progress = None
+        self.folder_label.set("Participant and trial folders are created when recording starts.")
+        if self.args.demo:
+            self._select_trial(0)
+            return
+        try:
+            progress = StudyProgress(self.args.data_root, self.protocol_user,
+                                     self.protocol_metadata["assigned_sets"], self.trials)
+        except OSError as exc:
+            self._select_trial(0)
+            self.notice.set(f"Could not read study progress. Verify the selected trial before starting. {exc}")
+            return
+        self.study_progress = progress
+        index = progress.next_index
+        self._select_trial(index if index is not None else len(self.trials) - 1)
+        if index is None:
+            self.state = "complete"
+            self.status_label.set("STUDY COMPLETE")
+            self.notice.set("All trials saved. Select a trial manually to record it again.")
+            self.folder_label.set(f"{len(self.trials)} / {len(self.trials)} trials saved · {progress.path}")
+            self.part_instruction.configure(text=self.participant_instruction(time.monotonic(), True))
+            self.set_controls()
+        elif progress.completed_at:
+            self.folder_label.set(f"{len(progress.completed_at)} / {len(self.trials)} trials saved"
+                                  f" · Resume at Ref {self.trial.reference} · {self.trial.code}")
+        self._save_study_progress()
+
+    def _save_study_progress(self):
+        try:
+            self.study_progress.save()
+        except OSError as exc:
+            message = f"Could not save study_progress.json. Trial recordings are separate. {exc}"
+            report(message, error=True)
+            if not self.closing:
+                self.folder_label.set(message)
+
+    def _update_study_progress(self, writer=None):
+        progress = getattr(self, "study_progress", None)
+        if progress is None:
+            return
+        metadata = writer.metadata if writer is not None and not writer.error else None
+        progress.update(self.trial, metadata)
+        self._save_study_progress()
 
     def refresh_identity(self):
         self._retain_trial_force_bias(self.index)
@@ -780,6 +837,7 @@ class StudyApplication:
         self.part_axis.configure(text=axis)
         self.part_axis_motion.configure(text=self.axis_motion_text(participant=True))
         self.mesh.set_diameter(self.trial.diameter_mm)
+        self.mesh.set_rotation_cue_dashed(self.trial.task == "finger_gating")
         self.mesh.set_pose(getattr(self, "_display_rotation", np.eye(3)), self.trial.axis or "z",
                            tracking=getattr(self, "_display_tracking", True))
         self.status_label.set("READY")
@@ -805,7 +863,9 @@ class StudyApplication:
         if self.sensor4_only:
             self.require_box.configure(state="disabled")
         self.trial_select.configure(state="disabled" if busy or protocol_error else "readonly")
-        self.start_button.configure(state="disabled" if busy or protocol_error or self.closing or bias_busy or bias_required or frames_required or frame_pending else "normal",
+        start_disabled = (busy or self.state == "complete" or protocol_error or self.closing
+                          or bias_busy or bias_required or frames_required or frame_pending)
+        self.start_button.configure(state="disabled" if start_disabled else "normal",
                                     text=f"Start trial  ·  {self.preparation_sec}s")
         if getattr(self, "record_demo_box", None) is not None:
             self.record_demo_box.configure(state="disabled" if self.state in
@@ -934,8 +994,10 @@ class StudyApplication:
         """Bias during the completed trial's rest prepares the upcoming trial."""
         if self.state == "resting":
             return self.rest_next_index
-        if self._completed_trial_saved() and self.index + 1 < len(self.trials):
-            return self.index + 1
+        if self._completed_trial_saved():
+            next_index = self._next_trial_index()
+            if next_index is not None:
+                return next_index
         return self.index
 
     def _retain_trial_force_bias(self, index):
@@ -1242,7 +1304,7 @@ class StudyApplication:
                                   "Demo preview · data recording disabled · no files will be written.")
 
     def start_trial(self):
-        if self.closing or self.state in ("countdown", "recording", "saving", "resting"):
+        if self.closing or self.state in ("countdown", "recording", "saving", "resting", "complete"):
             return False
         if getattr(self, "protocol_error", None):
             self.notice.set(self.protocol_error)
@@ -1390,6 +1452,7 @@ class StudyApplication:
                 self.session_metadata_path = session_metadata_path
             self.trial_path = (create_trial_directory(self.session_path, user, self.trial, when)
                                if recording_enabled else None)
+            self._update_study_progress()
             self.baseline = pose.quaternion
             if getattr(self, "_display_baseline", None) is None:
                 # Direct recording callers without preparation have no pickup frame.
@@ -1788,6 +1851,7 @@ class StudyApplication:
                 self.set_controls()
                 return
             writer.path = archived
+            self._update_study_progress()
         self._restart_pending = None
         self._clear_rest()
         self.state = "finished"
@@ -1891,6 +1955,7 @@ class StudyApplication:
         if getattr(self, "_restart_pending", None) is not None:
             self._complete_trial_restart()
             return
+        self._update_study_progress(writer)
         incomplete = [f for f in FINGERS if writer.counts[f] == 0 and not self.sensor4_only]
         incomplete_raw = [f for f in FINGERS if writer.raw_counts[f] == 0 and not self.sensor4_only]
         if writer.error:
@@ -1923,9 +1988,9 @@ class StudyApplication:
 
     def _begin_rest(self):
         """Rest after a saved complete trial, using the next protocol boundary."""
-        if not self._completed_trial_saved() or self.index >= len(self.trials) - 1:
+        next_index = self._next_trial_index()
+        if not self._completed_trial_saved() or next_index is None:
             return False
-        next_index = self.index + 1
         spec = self.rest_times.between(self.trial, self.trials[next_index])
         if spec.total_sec == 0:
             return False
@@ -1940,7 +2005,7 @@ class StudyApplication:
         self.rest_view.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.rest_view.lift()
         prefix = "Data saved." if getattr(self.writer, "recording_enabled", True) else "Demo preview finished."
-        self.notice.set(f"{prefix} Rest between {spec.kind}: {spec.total_sec} seconds.")
+        self.notice.set(f"{prefix} {REST_TITLES[spec.kind]} for {spec.total_sec} seconds.")
         self.set_controls()
         self._update_rest(now)
         return True
@@ -2118,6 +2183,8 @@ class StudyApplication:
                 # Idempotent: keep an earlier 'completed' or 'start_failed' result.
                 self.writer.finish("shutdown_error" if errors else reason, extra)
                 self.writer.wait()
+                if self.state == "saving":
+                    self._update_study_progress(self.writer)
                 if self.writer.error:
                     errors.append(f"saving {self.writer.path}: {self.writer.error}")
                 elif getattr(self.writer, "recording_enabled", True):

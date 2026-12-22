@@ -18,6 +18,7 @@ from utils.paths import PROJECT_ROOT
 
 from .mesh_repair import MAX_DISPLAY_FACES, load_stl, repair_normals
 from .glb_mesh import load_glb
+from .zbuffer import rasterize
 
 BACKGROUND = "#FFFFFF"
 AXIS_COLORS = {"x": "#BB3445", "y": "#197D58", "z": "#2464BD"}
@@ -106,26 +107,27 @@ def _prepared_glb_geometry(source) -> MeshGeometry:
     if len(source.faces) > MAX_DISPLAY_FACES:
         raise ValueError("Dense GLB requires preparation: run "
                          "python -m utils.gui.glb_prepare <source.glb> <display.glb>")
-    # This is only a display translation. Origin tracks source (0, 0, 0),
-    # and both geometry and axes rotate about that point, not the bounds center.
-    vertices = source.vertices - source.center
+    # The flat-shaded GLBs repeat vertices per face. Project each position once
+    # per frame, retaining the original face order, normals and material colors.
+    positions, inverse = np.unique(source.vertices, axis=0, return_inverse=True)
+    faces = inverse.reshape(-1)[source.faces]
+    vertices = positions - source.center
     origin = source.origin - source.center
-    for array in (vertices, origin):
+    for array in (vertices, faces, origin):
         array.setflags(write=False)
-    return MeshGeometry(vertices, source.faces, source.normals, source.bounds,
+    return MeshGeometry(vertices, faces, source.normals, source.bounds,
                         source.center, source.radius, len(source.faces), origin, source.face_colors)
 
 
-def material_palette(linear_rgba: np.ndarray) -> list[str]:
-    """Shade glTF linear base colors, then convert to Tk's sRGB colors."""
+def material_palette(linear_rgba: np.ndarray) -> np.ndarray:
+    """Shade glTF linear base colors and return 64 sRGB byte triplets."""
     color = np.asarray(linear_rgba, dtype=float)
     levels = .34 + np.linspace(0, 1, 64)[:, None] * .73
     linear = np.clip(color[:3] * levels, 0, 1)
     srgb = np.where(linear <= .0031308, 12.92 * linear, 1.055 * linear ** (1 / 2.4) - .055)
     alpha = color[3] if len(color) == 4 else 1.0
     srgb = srgb * alpha + (1 - alpha)  # White participant background.
-    rgb = np.rint(srgb * 255).astype(int)
-    return ["#%02x%02x%02x" % tuple(row) for row in rgb]
+    return np.rint(srgb * 255).astype(np.uint8)
 
 
 def camera_matrix() -> np.ndarray:
@@ -171,11 +173,11 @@ class MeshView(tk.Canvas):
         self._target_axis = None
         self._measured_axis = None
         self._tracking = False
-        self._triangles = []
-        self._fills = []
-        self._visible_count = 0
+        self._photo = None
+        self._image_item = self.create_image(0, 0, anchor=tk.NW, state=tk.HIDDEN)
         self._pending_render = None
-        self._palette = [self._surface_color(level / 63) for level in range(64)]
+        levels = .34 + np.linspace(0, 1, 64)[:, None] * .73
+        self._palette = np.clip(levels * [99., 183., 197.], 0, 255).astype(np.uint8)
         self._material_palettes = None
         self._face_palette = None
         self._cue = self.create_line(0, 0, 1, 1, width=4,
@@ -196,11 +198,6 @@ class MeshView(tk.Canvas):
         self.bind("<Destroy>", self._on_destroy, add="+")
         self._schedule_render()
 
-    @staticmethod
-    def _surface_color(level):
-        rgb = np.array([99.0, 183.0, 197.0]) * (0.34 + level * 0.73)
-        return "#%02x%02x%02x" % tuple(np.clip(rgb, 0, 255).astype(int))
-
     def set_diameter(self, diameter: int):
         diameter = int(diameter)
         if diameter == self.diameter and self.geometry is not None:
@@ -220,7 +217,7 @@ class MeshView(tk.Canvas):
                     colors[:, :3] = np.where(
                         srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4,
                     )
-                self._material_palettes = [material_palette(color) for color in colors]
+                self._material_palettes = np.stack([material_palette(color) for color in colors])
             self._mesh_error = None
         except (OSError, ValueError) as exc:
             self.geometry = None
@@ -239,6 +236,10 @@ class MeshView(tk.Canvas):
         self.itemconfigure(self._status, font=("TkDefaultFont", round(10 * scale)))
         self.itemconfigure(self._message, font=("TkDefaultFont", round(12 * scale)))
         self._schedule_render()
+
+    def set_rotation_cue_dashed(self, dashed: bool):
+        """Style only the curved arrow. Tk scales the dash pattern with line width."""
+        self.itemconfigure(self._cue, dash="-" if dashed else "")
 
     def set_pose(self, rotation: np.ndarray | None, target_axis: str | None,
                  tracking: bool = True, *, measured_axis: tuple[float, float, float] | None = None):
@@ -284,6 +285,15 @@ class MeshView(tk.Canvas):
         camera = (np.asarray(points) - origin) @ transform.T + origin @ self._camera.T
         return camera[:, :2] * [scale, -scale] + center
 
+    def _show_image(self, rgb, left, top):
+        """Upload one opaque PPM image below the persistent Tk guides."""
+        height, width = rgb.shape[:2]
+        header = f"P6\n{width} {height}\n255\n".encode("ascii")
+        photo = tk.PhotoImage(master=self, data=header + rgb.tobytes(), format="PPM")
+        self.coords(self._image_item, int(left), int(top))
+        self.itemconfigure(self._image_item, image=photo, state=tk.NORMAL)
+        self._photo = photo  # Keep the Tcl image alive until the next frame.
+
     def _render(self):
         self._pending_render = None
         width, height = self.winfo_width(), self.winfo_height()
@@ -293,10 +303,9 @@ class MeshView(tk.Canvas):
         self.coords(self._message, *center)
         self.itemconfigure(self._message, width=max(80, width - 56))
         if self.geometry is None:
-            for item in [*self._triangles, *self._axis_lines.values(), *self._axis_labels.values(),
+            for item in [self._image_item, *self._axis_lines.values(), *self._axis_labels.values(),
                          self._cue, self._measured_axis_line, self._origin_marker]:
                 self.itemconfigure(item, state=tk.HIDDEN)
-            self._visible_count = 0
             self.itemconfigure(self._message, text=self._mesh_error or "Select an object size", state=tk.NORMAL)
             self.itemconfigure(self._status, text="")
             return
@@ -308,37 +317,27 @@ class MeshView(tk.Canvas):
         scale = MODEL_SCALE_FACTOR * max(1.0, min(width * .44, height * .43)) / fit_radius
         transform = self._camera @ self._display_initial_rotation @ self._rotation
         camera_vertices = (mesh.vertices - mesh.origin) @ transform.T + mesh.origin @ self._camera.T
-        projected = camera_vertices[:, :2] * [scale, -scale] + center
-        corners = projected[mesh.faces]
+        # Keep camera Z for the depth test. Crop to the mesh's screen bounds
+        # so a wide participant window does not require a full-window upload.
+        xy = camera_vertices[:, :2]
+        xy *= [scale, -scale]
+        xy += center
+        left, top = np.maximum(0, np.floor(xy.min(axis=0))).astype(int)
+        right, bottom = np.minimum([width, height], np.ceil(xy.max(axis=0))).astype(int)
+        xy -= [left, top]
         normals = mesh.normals @ transform.T
         visible = np.flatnonzero(normals[:, 2] > 0)
-        order = visible[np.argsort(
-            camera_vertices[mesh.faces[visible], 2].mean(axis=1), kind="stable"
-        )]
         light = np.array([-0.35, 0.5, 0.79])
         light /= np.linalg.norm(light)
-        levels = np.rint(np.clip(normals @ light, 0, 1) * 63).astype(int)
-        count = len(order)
-        while len(self._triangles) < count:
-            item = self.create_polygon(0, 0, 0, 0, 0, 0, outline="", fill="#438594")
-            self._triangles.append(item)
-            self._fills.append(None)
-        if count > self._visible_count:
-            for item in self._triangles[self._visible_count:count]:
-                self.itemconfigure(item, state=tk.NORMAL)
-        elif count < self._visible_count:
-            for item in self._triangles[count:self._visible_count]:
-                self.itemconfigure(item, state=tk.HIDDEN)
-        self._visible_count = count
-        # The fixed canvas item stack represents depth slots.  Reassign sorted
-        # faces to those slots, instead of rebuilding or raising every polygon.
-        for index, face in enumerate(order):
-            self.coords(self._triangles[index], *corners[face].ravel())
-            fill = (self._palette[levels[face]] if self._material_palettes is None else
-                    self._material_palettes[self._face_palette[face]][levels[face]])
-            if self._fills[index] != fill:
-                self.itemconfigure(self._triangles[index], fill=fill)
-                self._fills[index] = fill
+        levels = np.rint(np.clip(normals[visible] @ light, 0, 1) * 63).astype(int)
+        colors = (self._palette[levels] if self._material_palettes is None else
+                  self._material_palettes[self._face_palette[visible], levels])
+        if len(visible) and right > left and bottom > top:
+            triangles = camera_vertices[mesh.faces[visible]]
+            rgb = rasterize(triangles, colors, right - left, bottom - top)
+            self._show_image(rgb, left, top)
+        else:
+            self.itemconfigure(self._image_item, state=tk.HIDDEN)
         self._render_axes(transform, center, scale)
         status = self._pose_error or ("" if self._tracking else "Orientation unavailable · holding view")
         self.itemconfigure(self._status, text=status)

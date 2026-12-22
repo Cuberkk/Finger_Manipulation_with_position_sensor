@@ -8,12 +8,13 @@ also requires the Polhemus workspace's `install/setup.bash`.
 
 ### Sensor Mapping
 
+
 | Color | Polhemus TF frame | Tracked finger / object | Corresponding ATI interface | ATI calibration |
-| --- | --- | --- | --- | --- |
-| Green | `sensor1` | Thumb | NI-DAQ, sensor 1 | FT44298 |
-| Red | `sensor2` | Middle | NI-DAQ, sensor 2 | FT45281 |
-| Blue | `sensor3` | Index | LabJack, sensor 3 | FT44297 |
-| NA | `sensor4` | Manipulated object | None | None |
+| ----- | ----------------- | ----------------------- | --------------------------- | --------------- |
+| Green | `sensor1`         | Thumb                   | NI-DAQ, sensor 1            | FT44298         |
+| Red   | `sensor2`         | Middle                  | NI-DAQ, sensor 2            | FT45281         |
+| Blue  | `sensor3`         | Index                   | LabJack, sensor 3           | FT44297         |
+| NA    | `sensor4`         | Manipulated object      | None                        | None            |
 
 Use this mapping for tracking, finger-force topics, recording, and position
 sensor calibration. Sensor 4 provides the object pose.
@@ -23,14 +24,15 @@ sensor calibration. Sensor 4 provides the object pose.
 Start these processes in order, each in a separate terminal. Keep them running
 throughout the GUI session.
 
-| Order | Computer | Command | Purpose |
-| --- | --- | --- | --- |
-| 1 | Linux | `ros2 run viper_cpp viper_node` | Publish `polhemus_base -> sensor1` through `sensor4` tracking TF |
-| 2 | Windows | `& "C:\Scripts\sync_time.ps1"` | update the clock |
-| 3 | Windows | `python -m utils.publishers.NIDAQ_ATI_publisher` | Acquire thumb and middle ATI force/torque |
-| 4 | Linux | `python -m utils.publishers.Labjack_ATI_publisher` | Acquire index ATI force/torque |
-| 5 | Linux | `python -m utils.publishers.ATI_processing_node` | Zero all three ATI sensors and publish finger-frame force |
-| 6 | Linux | `python -m utils.gui.study_gui` | Open the researcher/participant GUI and record trials |
+
+| Order | Computer | Command                                            | Purpose                                                         |
+| ----- | -------- | -------------------------------------------------- | --------------------------------------------------------------- |
+| 1     | Linux    | `ros2 run viper_cpp viper_node`                    | Publish`polhemus_base -> sensor1` through `sensor4` tracking TF |
+| 2     | Windows  | `& "C:\Scripts\sync_time.ps1"`                     | update the clock                                                |
+| 3     | Windows  | `python -m utils.publishers.NIDAQ_ATI_publisher`   | Acquire thumb and middle ATI force/torque                       |
+| 4     | Linux    | `python -m utils.publishers.Labjack_ATI_publisher` | Acquire index ATI force/torque                                  |
+| 5     | Linux    | `python -m utils.publishers.ATI_processing_node`   | Zero all three ATI sensors and publish finger-frame force       |
+| 6     | Linux    | `python -m utils.gui.study_gui`                    | Open the researcher/participant GUI and record trials           |
 
 In the Polhemus console, press lowercase **`t`** to select metres and quaternion
 orientation, then **`c`** to start continuous streaming. Confirm tracking is
@@ -233,6 +235,17 @@ file; copy the edited settings to the appropriate computer. Startup logs show
 the loaded path and target rate. These are requested rates; device clock
 constraints and ROS scheduling determine the achieved rate.
 
+The LabJack publisher reads one six-channel scan at a time. Each timer
+callback reads the first scan and checks how many scans remain in the LJM
+buffer. It reads exactly that many additional scans and publishes only the
+last one, timestamped on the host at read completion. Scans arriving during
+those additional reads wait for the next callback. A skipped or invalid final
+scan produces no message. Discarded scans do not appear in the CSVs.
+
+Only the LJM backlog triggers additional reads because
+the device count describes the last transfer. Restart the LabJack publisher
+between trials to apply this change.
+
 They always send uncorrected sensor-frame force/torque. They have no local bias
 computation, bias vector, bias-file access, warmup window or TF transformation.
 The former direct-processing mode and hardware-node bias parameters have been
@@ -343,11 +356,12 @@ not hardware clock timestamps or guaranteed simultaneous hardware sampling.
 
 The normal pipeline has **six data topics**, plus the processing-status topic:
 
-| Topic pattern | Payload | Meaning |
-| --- | --- | --- |
+
+| Topic pattern                                          | Payload                                          | Meaning                                                              |
+| ------------------------------------------------------ | ------------------------------------------------ | -------------------------------------------------------------------- |
 | `/ERIE_Manipulation/acquisition/wrench_sN_uncorrected` | `[Fx, Fy, Fz, Tx, Ty, Tz, source_timestamp_sec]` | Raw ATI-calibrated force and torque together, before bias correction |
-| `/ERIE_Manipulation/force/force_sN_fingerN` | `[Fx, Fy, Fz, source_timestamp_sec]` | Bias-corrected force rotated into finger axes |
-| `/ERIE_Manipulation/force/processing_status` | JSON string | Bias readiness, offsets, transaction identity and errors |
+| `/ERIE_Manipulation/force/force_sN_fingerN`            | `[Fx, Fy, Fz, source_timestamp_sec]`             | Bias-corrected force rotated into finger axes                        |
+| `/ERIE_Manipulation/force/processing_status`           | JSON string                                      | Bias readiness, offsets, transaction identity and errors             |
 
 `N` is 1 (thumb/NI-DAQ), 2 (middle/NI-DAQ), or 3 (index/LabJack).
 The redundant `force_sN_raw` and `wrench_sN_fingerN` outputs have been removed.
@@ -430,17 +444,18 @@ See [Standalone CSV Recording](#standalone-csv-recording) for commands.
 Here `-s` selects object diameter; in the rotational-alignment commands,
 `-s` selects the sensor number.
 
-| Argument | Meaning |
-| --- | --- |
-| `-u`, `--user-number` | Participant number |
-| `-s`, `--diameter-mm` | Object diameter: `50` or `80` |
-| `-t`, `--task-performed` | `roll`, `pitch`, `yaw`, `finger_gating`, or `single_fg` |
-| `-tn`, `--trial-number` | Trial number |
-| `--duration-sec` | Recording duration; default `30`, or `0` until Ctrl+C |
-| `--data-root` | Override the default repository `data/` directory |
-| `--flush-every` | Flush CSV files after this many samples; default `25` |
-| `--sensor-subfolders` | Put each finger's CSV in a separate sensor folder |
-| `--overwrite` | Delete the existing trial folder before recording; otherwise append |
+
+| Argument                 | Meaning                                                             |
+| ------------------------ | ------------------------------------------------------------------- |
+| `-u`, `--user-number`    | Participant number                                                  |
+| `-s`, `--diameter-mm`    | Object diameter:`50` or `80`                                        |
+| `-t`, `--task-performed` | `roll`, `pitch`, `yaw`, `finger_gating`, or `single_fg`             |
+| `-tn`, `--trial-number`  | Trial number                                                        |
+| `--duration-sec`         | Recording duration; default`30`, or `0` until Ctrl+C                |
+| `--data-root`            | Override the default repository`data/` directory                    |
+| `--flush-every`          | Flush CSV files after this many samples; default`25`                |
+| `--sensor-subfolders`    | Put each finger's CSV in a separate sensor folder                   |
+| `--overwrite`            | Delete the existing trial folder before recording; otherwise append |
 
 Default data and calibration paths are resolved from the repository location, independent of the working directory. The module commands above still require the repository root on Python's module search path. An explicitly supplied relative `--data-root` is relative to the working directory.
 
@@ -458,13 +473,17 @@ Press **Ctrl+C in the GUI's terminal** or close either the advisor or participan
 
 Publishers and recorders started in separate terminals remain independent processes; stop them in their own terminals when finished. The GUI does not own or stop them.
 
-The **User ID** selector lists the users in [user_set_assignments.json](docs/user_study_docs/user_set_assignments.json). Selecting a user loads that user's assigned sets from [task_sets.json](docs/user_study_docs/latin_square_design/task_sets.json), preserving the assigned-set list, object-block order, and each block's `tasks` list. For example, `user02` uses `set07` and starts with the 80 mm object. Switching users returns to the first trial of the selected user's sequence. An invalid assignment blocks recording.
+The **User ID** selector lists the users in [user_set_assignments.json](docs/user_study_docs/user_set_assignments.json). Selecting a user loads that user's assigned sets from [task_sets.json](docs/user_study_docs/latin_square_design/task_sets.json), preserving the assigned-set list, object-block order, and each block's `tasks` list. An invalid assignment blocks recording.
+
+In live mode, opening the GUI or selecting a user loads the first unfinished trial in that user's current sequence. The advisor can still select a trial manually. After a successful save, **Space** advances to the first remaining trial, skipping completed recordings. An interrupted trial starts again at zero cycles after fresh calibration and preparation. The previous attempt moves to `Archive/` when the new recording starts. Once every trial is complete, the participant sees a completion message. To record again after reopening a completed study, select a trial explicitly. Demo mode starts at the first trial and leaves live progress unchanged.
 
 [Trials_lookup.csv](docs/user_study_docs/Trials_lookup.csv) defines each referenced trial through `Trial_Reference_Number`, `Status`, `Diameter`, `Task`, and `Trial_Number`. The current assignments each contain 80 formal trials and 8 practice trials, covering 50 mm and 80 mm objects. References retain their leading zeros: formal references are `00`–`79`, and practice references are `P00`–`P07`. Each task/diameter group has ten formal repetitions. The GUI displays progress within the selected user's sequence and keeps the lookup reference visible. Trial counts come from that user's assigned lists.
 
 ### Trial Sequence
 
-Practice and formal trials follow the selected user's set order, with the configured rest between trials. Rest still depends on the next boundary: object changes use `objects`, task changes use `tasks`, and repetitions of the same task/object use `trials`. The current sets alternate tasks between consecutive trials, so most rests use `tasks`. Every trial starts with pickup and neutral preparation, then counts **neutral → positive → neutral → negative → neutral** cycles. The advisor can adjust **Neutral ±°**. Before each live practice or formal trial, complete new **Force bias** and all three **finger frame biases**; then the participant presses **Space** or the advisor selects **Start trial**. There is no movement-range measurement or target-angle setting.
+Practice and formal trials follow the selected user's set order. With the same object, the completed trial determines the rest duration. Changing tasks has no effect on the timer. Switching objects takes priority over either trial duration.
+
+Before each live practice or formal trial, complete a new **Force bias** and all three **finger frame biases**. The participant then presses **Space** or the advisor selects **Start trial**. Every trial starts with pickup and neutral preparation, then counts **neutral → positive → neutral → negative → neutral** cycles. The advisor can adjust **Neutral ±°**. There is no movement-range measurement or target-angle setting.
 
 Finger gaiting (`G`) uses the same object-Z angle and automatic cycle criteria as yaw. The researcher can also credit a cycle with **+1** during a gaiting trial; this clears the unfinished automatic sequence and preserves the angle reference.
 
@@ -535,7 +554,7 @@ in session and trial metadata.
 
 ### Participant Display and Preparation
 
-The participant window has a white background and displays trial/task information, overall progress, the object mesh, and only the current target axis. The instruction row shows the next rotation phase; no five-step sequence strip is displayed. The selected 50 mm or 80 mm mesh follows sensor 4 orientation relative to the reference captured when pickup preparation starts, converted using the configured sensor-to-object mounting relationship. Roll, pitch, and yaw show only the object's moving X, Y, and Z axis respectively; the other two axis arrows and labels are hidden. Finger gaiting shows only the moving Z axis because its gaiting movement is around object Z. The visible target axis retains its highlight and curved rotation cue, and follows the object as the participant adjusts their wrist. This display applies to practice, preparation, and measured trials as applicable, and updates when the selected task changes.
+The participant window has a white background and displays trial/task information, overall progress, the object mesh, and only the current target axis. The instruction row shows the next rotation phase; no five-step sequence strip is displayed. The selected 50 mm or 80 mm mesh follows sensor 4 orientation relative to the reference captured when pickup preparation starts, converted using the configured sensor-to-object mounting relationship. Roll, pitch, and yaw show only the object's moving X, Y, and Z axis respectively; the other two axis arrows and labels are hidden. Finger gaiting shows only the moving Z axis because its gaiting movement is around object Z. The curved rotation arrow is dashed for finger gaiting and solid for yaw, roll, and pitch. The highlighted target axis stays solid and follows the object as the participant adjusts their wrist. This display applies to practice, preparation, and measured trials as applicable, and updates when the selected task changes.
 
 With the participant window focused, press **Space** to start the selected trial once its start requirements are met. After completing the configured number of cycles and saving the data, the participant automatically enters a rest period. In either mode, press **Space** during rest to skip its remainder; the next preparation countdown starts only when its requirements, including new advisor Force bias and all three finger frame biases for a live practice or measured trial, are satisfied. When rest finishes naturally, press **Space** when ready to proceed. If Force bias is still required, the participant display asks them to wait for the researcher. Every start first shows **Pick up the object**, then **Hold the object at neutral**, each with a circular countdown. Their durations come from `PICKUP_SEC` and `HOLD_NEUTRAL_SEC` in `gui_config.py`, defaulting to **10 seconds** and **5 seconds**. A fresh orientation baseline is captured only after both stages finish; pickup motion contributes no trial data. This applies to practice and measured trials, using either Space or the advisor's Start button. The advisor can cancel preparation during either stage. In live mode, Space is ignored during preparation, recording, and saving; holding Space does not submit repeated requests. Early stops and save errors require the researcher to select or restart a trial. After the last trial, the participant sees a completion message.
 
@@ -564,11 +583,26 @@ when a new pickup preparation begins, including after a trial restart. Selecting
 a trial, cancelling preparation, resetting practice neutral, and recovering
 tracking keep the existing display reference.
 
-Rest durations come from [gui_config.py](docs/user_study_docs/gui_config.py), whose rest values are in **seconds**: `trials = 60`, `tasks = 120`, and `objects = 300`. These settings give 60 seconds between trials, 120 seconds between tasks, and 300 seconds between objects. Only one duration applies at a boundary: changing objects takes priority over changing tasks, then ordinary trial rest. Practice-to-measured transitions within the same task/object use the ordinary trial rest. Both preparation and rest use the same circular display, with only the integer remaining seconds in its center. No elapsed / total time appears below the ring. Rest finishes on `0`; the Space prompt appears once the next trial's start requirements are met. The first trial and the end of the study have no rest period. Advisor trial-start/navigation controls wait until rest finishes or the participant skips it with Space; Ctrl+C still saves and closes normally.
+#### Rest between trials
 
-Edit these second values and restart the GUI to change rest durations, or use `--gui-config PATH` with an alternative configuration. The former `--rest-config` option remains an alias. Alternative configuration files use seconds too. A zero value omits that rest; fractional seconds round up to whole seconds. Each session's metadata records the loaded configuration and durations.
+Set rest durations in seconds in [gui_config.py](docs/user_study_docs/gui_config.py). The GUI applies one interval after a completed trial finishes saving.
 
-Set `formal_target_cycles = 20` and `training_target_cycles = 20` in [gui_config.py](docs/user_study_docs/gui_config.py) to choose the successful cycles required for measured and practice trials, respectively. Each value must be a positive integer; restart the GUI after edits. Omitted values default independently to 20. Progress displays use the current trial's target. Session metadata records both configured values, and each trial records its actual `target_cycles`.
+
+| When the next trial uses                                                          | Setting                     | Rest      |
+| --------------------------------------------------------------------------------- | --------------------------- | --------- |
+| A different object size                                                           | `objects = 300`             | 5 minutes |
+| The same object after a practice trial, including the transition to formal trials | `practice_trial_rest = 120` | 2 minutes |
+| The same object after a formal trial, even when the task changes                  | `formal_trial_rest = 60`    | 1 minute  |
+
+There is no rest before the first trial or after the last. Each current schedule includes 8 practice breaks, 78 formal breaks and one object change, totaling **99 minutes** if all breaks run in full.
+
+The circular timer shows the remaining whole seconds. When it reaches zero, the participant sees the Space prompt once the next trial's start requirements are met. Advisor trial-start and navigation controls wait until rest ends or the participant skips it with Space. Ctrl+C still saves and closes normally.
+
+Restart the GUI after edits. Zero skips the corresponding rest and fractional seconds round up. The GUI also accepts a separate file through `--gui-config PATH` or its alias `--rest-config PATH`. For older files, the GUI reads `tasks` as `practice_trial_rest` and `trials` as `formal_trial_rest`. Use one naming scheme per file. Session metadata records the loaded configuration and durations.
+
+#### Cycle targets
+
+The current [gui_config.py](docs/user_study_docs/gui_config.py) sets `formal_target_cycles = 5` and `training_target_cycles = 20` for formal and practice trials, respectively. Each value must be a positive integer. Restart the GUI after edits. Omitted values default independently to 20. Progress displays use the current trial's target. Session metadata records both configured values, and each trial records its actual `target_cycles`.
 
 Counting requires a complete rotation cycle: **neutral → positive → neutral → negative → neutral**. These zones use the signed sum of consecutive rotations about the moving task axis. Neutral defaults to the inclusive ±5° band; positive means strictly above +5°, and negative means strictly below −5°. No target angle or hold is required. The researcher can adjust the neutral band. Crossing neutral between adjacent valid angle samples also counts even if neither sample lands inside the band. Transitions follow their order along that sampled movement, so a fast neutral crossing can enter the next direction in the same update. The trial stops automatically at the configured number of successful cycles; stopping early also saves the recorded data. Tracking interruptions discard an unfinished cycle while retaining completed cycles; the first valid recovered pose establishes a new zero and starts a fresh sequence. Crossings are not inferred across tracking interruptions. Finger gaiting uses the same accumulated object-Z angle and automatic sequence as yaw. Its automatic and manual **+1** credits share the configured cycle target; either method can finish the trial.
 
@@ -601,6 +635,13 @@ review rather than silently contributing uncertain motion to a cycle.
 ### Advisor Display and Force Waveforms
 
 For example, `80R0` means the 80 mm object, Roll, repetition 0; it is displayed as `Task 1/5`. Both windows start in normal windowed mode. F11 toggles fullscreen in the focused window; Escape exits fullscreen. Move the participant window to its own monitor if needed. Both windows scale their fonts independently with their window size. The digital twin uses the same additional **1.30× uniform display scale** for the 50 mm and 80 mm models, including their reference axes. This display enlargement preserves model proportions and the original rotation origin. Restoring the window size restores its font sizes.
+
+The participant window uses a NumPy Z-buffer to show the nearest surface at
+each pixel. Tk draws the task guides and measured axis over the model.
+The GUI schedules its next update 50 ms after each tick. Larger windows can
+increase rendering time. Acquisition and CSV writing run on separate threads.
+The GUI processes queued poses in batches for rotation progress and axis error,
+so one display update can cover several recorded samples.
 
 The advisor's three charts show Thumb, Index, and Middle, each with three horizontal finger-force bars labeled Fx, Fy and Fz. Bar length represents absolute magnitude on a fixed **0-to-limit** scale, such as `0-10`: **red means positive**, **blue means negative**, and zero is neutral. All three charts share `FORCE_LIMIT_N` (in N) from `gui_config.py`. Values beyond the limit fill the available bar width while numeric labels and recorded samples retain their actual signed values. Raw torque remains available in the shared waveform plot, scaled using `FORCE_LIMIT_N` and `TORQUE_LIMIT_NMM`. Starting a trial requires fresh sensor-4 tracking and, by default, all three finger-force streams. Interrupted or missing data and recorder queue overflows are flagged for review; stale bars are not presented as current measurements.
 
@@ -705,17 +746,18 @@ Omitting the setting also defaults to `False`. The setting applies only with
 
 GUI configuration options:
 
-| Argument | Meaning |
-| --- | --- |
-| `--demo` | Run the configured demo: simulated by default, or live Sensor 4 testing when `DEMO_SENSOR4_ONLY = True` |
-| `--data-root` | Override the save root; live mode defaults to repository `User_Study_Data/` |
-| `--protocol` | Override the trial lookup CSV |
-| `--user-assignments` | Override the JSON mapping from user IDs to assigned set names |
-| `--task-sets` | Override the JSON containing each set's ordered trial references |
-| `--gui-config` | Literal GUI configuration; defaults to `docs/user_study_docs/gui_config.py` |
-| `--rest-config` | Compatibility alias for `--gui-config` |
-| `--mesh-dir` | Directory containing prepared 50 mm and 80 mm GLB models; legacy STL is supported |
-| `--timezone` | Time zone used for session and trial folder timestamps |
+
+| Argument             | Meaning                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `--demo`             | Run the configured demo: simulated by default, or live Sensor 4 testing when`DEMO_SENSOR4_ONLY = True` |
+| `--data-root`        | Override the save root; live mode defaults to repository`User_Study_Data/`                             |
+| `--protocol`         | Override the trial lookup CSV                                                                          |
+| `--user-assignments` | Override the JSON mapping from user IDs to assigned set names                                          |
+| `--task-sets`        | Override the JSON containing each set's ordered trial references                                       |
+| `--gui-config`       | GUI configuration file, defaulting to`docs/user_study_docs/gui_config.py`                              |
+| `--rest-config`      | Compatibility alias for`--gui-config`                                                                  |
+| `--mesh-dir`         | Directory containing prepared 50 mm and 80 mm GLB models; legacy STL is supported                      |
+| `--timezone`         | Time zone used for session and trial folder timestamps                                                 |
 
 Rest durations, acquisition rates, sensor-4 mounting rotation,
 TF wait tolerance, and advisor chart limits are configured in
@@ -751,8 +793,16 @@ acquisition-rate keys use 350 Hz for each device. Session metadata records the
 loaded scalar limits, horizontal magnitude display and sign-color mapping,
 alongside the configuration path.
 
+Numeric settings and matrix entries can reference earlier values and use
+`+`, `-`, `*` and `/`. Define each helper once and use it in a later assignment.
+With `import numpy as np`, the reader also accepts `np.radians`, `np.deg2rad`,
+`np.sin`, `np.cos` and `np.sqrt` with one numeric argument each. It rejects
+other imports and function calls. To adjust the initial view, edit
+`DISPlAY_ANGLE` in degrees and restart the GUI. The calculated
+`DISPLAY_INITIAL_ROTATION` affects the mesh and guides only.
+
 Edit the 3×3 `SENSOR4_FROM_OBJECT` list to set `sensor4 T_object` for both
-object sizes and both live/demo modes. The file accepts literal values; the matrix
+object sizes and both live/demo modes. The default matrix
 uses `0.8660254037844386` for `sqrt(3)/2`. Session and trial metadata record the
 loaded matrix. For three-component vectors, `v_sensor4 = T @ v_object`, with
 the default:
@@ -767,7 +817,7 @@ T = [[-0.5,      sqrt(3)/2,  0],
 
 The displayed mesh uses `M = T.T @ R_pickup.T @ Rt @ T`, where `R_pickup` is the sensor-4 rotation at pickup preparation start and `Rt` is its current rotation. Measurement uses its separate neutral reference `C = T.T @ R0.T @ Rt @ T`, with `R0` captured at the end of neutral preparation. Cycle counting uses consecutive poses: `D = C_previous.T @ C_current = T.T @ R_previous.T @ R_current @ T`. Each step's signed twist is measured about the previous object frame's task axis and added to the cycle angle in `rotation_progress.csv`. Thus yaw follows object Z even after object Z has tilted away from its initial direction. Start normally with `python -m utils.gui.study_gui`; no alignment argument is required. Trial metadata stores `object_to_sensor4_matrix`, `rotation_frame: "moving_object"`, `mesh_rotation_frame: "pickup_object"`, the pickup reference in `mesh_baseline_xyzw` and `mesh_baseline_source_timestamp_sec`, and the cycle-angle definition/reset policy. The existing `mesh_to_sensor4_matrix` field holds the same mounting rotation. `baseline_xyzw` still records measurement neutral, and `s4_raw_object_pose.csv` retains the original sensor-4 quaternions and position in `polhemus_base`.
 
-Both windows show **Axis error** during a rotation trial. The participant's angle row shows the cycle angle and neutral band. The participant's digital twin shows the measured rotation axis as a black dashed line through the model origin whenever the latest displayed pose has a valid estimate. The measured axis is drawn above the target frame. The solid arrow marks the target axis. **Accumulated angle** appears in the advisor window and remains recorded in the trial data. Finger gaiting shows the same Z-axis guide, angle summary, and axis-error feedback as yaw, with a footer identifying automatic and manual counting.
+Both windows show **Axis error** during a rotation trial. The participant's angle row shows the cycle angle and neutral band. The participant's digital twin shows the measured rotation axis as a black dashed line through the model origin whenever the latest displayed pose has a valid estimate. The measured axis is drawn above the target frame. The solid arrow marks the target axis. **Accumulated angle** appears in the advisor window and remains recorded in the trial data. Finger gaiting uses a dashed curved arrow around the solid Z axis. It shares yaw's angle summary and axis-error feedback, with a footer identifying automatic and manual counting.
 
 Axis error and accumulated angle use the moving object axes: `D = T.T @ R_previous.T @ R_current @ T` expresses each incremental rotation in the previous sample's object frame. Axis error is `degrees(acos(abs(dot(increment_axis, task_axis))))`, from 0° to 90°; forward and reverse movement along the same axis have equal error. Accumulated angle sums the signed task-axis twist of each valid increment. It follows the motion path and can accumulate measurement noise; returning this sum to zero does not necessarily restore the starting orientation. Sensor 4 measures the total object motion, including motion caused by wrist adjustments.
 
@@ -785,6 +835,7 @@ GUI recordings use a participant/object-size/task/trial structure. Practice and 
 ```text
 User_Study_Data/
 └── User001/
+    ├── study_progress.json
     ├── SessionMetadata/
     │   └── Session_20261104_170000_123456/
     │       └── session_metadata.json
@@ -820,6 +871,10 @@ User_Study_Data/
 
 Participant folders retain the existing numeric naming: `user01`, `1`, and `001` resolve to `User001`; other named identifiers retain their validated spelling. The GUI's user selector uses the exact IDs from the assignments JSON. The same participant directory is reused after restarting the GUI.
 
+The live GUI writes `study_progress.json` in the participant directory. It records the assigned sets, total and completed trial counts, practice and formal counts, completed references in schedule order, the last completed reference, the next reference and code, and `study_completed`. Both next-trial fields are `null` after completion. The file is updated atomically when attempts are archived or saved, including saves during normal shutdown.
+
+The GUI rebuilds the summary from active `trial_metadata.json` files each time it loads a user. This also recovers older sessions and replaces missing or stale summaries. Only a matching live recording with `result = "completed"`, no write error and at least its recorded target cycle count receives credit. Archived attempts and demo recordings are excluded. Starting a new recording of a completed trial removes its credit until the replacement succeeds.
+
 The lookup row determines the rest of the path. `Diameter` selects a folder such as `50mm/`, and `Task` selects `Roll/`, `Pitch/`, `Yaw/`, or `Gait/`. Both statuses save directly in this size/task directory. For `Status: Formal`, trial folders use `Trial_Number` directly, without adding one: the current values produce `Trial0_<timestamp>` through `Trial9_<timestamp>`. For `Status: Practice`, rows have `Trial_Number: NA` and use `Practice_<timestamp>`. New metadata uses `storage_layout_version: 5`, preserves the lookup fields under `trial_lookup`, and records the unmodified formal number under `task_trial_number`. Version 5 groups sensor CSVs into the three subdirectories shown above and names the bias snapshot `force_pose_biases.json`. Existing recordings retain their original paths and layout versions.
 
 Timestamps use `%Y%m%d_%H%M%S_%f` (local date, time and microseconds). When a new recording of the same local trial starts, all previous active folders for that trial move intact into the same size/task directory's `Archive/`. Their CSVs, bias snapshots and metadata are preserved. Different users, trials, sizes and tasks are unaffected. Archive-name collisions receive a suffix such as `_02`; archive failures stop the new recording and attempt to restore already moved folders. Practice and formal attempts are matched separately by their folder prefixes, so rerecording either leaves the other in place. Existing legacy datasets remain in `data/`; new GUI recordings use `User_Study_Data/`.
@@ -854,12 +909,13 @@ preview continues to write no files.
 
 Four pose CSVs in `polhemus_sensors_poses/` store `source_timestamp_sec, qx, qy, qz, qw, x, y, z`:
 
-| CSV | Polhemus TF child frame |
-|---|---|
-| `s1_raw_thumb_pose.csv` | `sensor1` |
-| `s3_raw_index_pose.csv` | `sensor3` |
-| `s2_raw_middle_pose.csv` | `sensor2` |
-| `s4_raw_object_pose.csv` | `sensor4` |
+
+| CSV                      | Polhemus TF child frame |
+| ------------------------ | ----------------------- |
+| `s1_raw_thumb_pose.csv`  | `sensor1`               |
+| `s3_raw_index_pose.csv`  | `sensor3`               |
+| `s2_raw_middle_pose.csv` | `sensor2`               |
+| `s4_raw_object_pose.csv` | `sensor4`               |
 
 Positions are in metres relative to `polhemus_base`; quaternions use ROS
 `xyzw` order and describe each sensor's orientation in that same frame.
@@ -898,11 +954,12 @@ Standalone recorder trial recordings are stored in:
 data/user_{number}/{diameter}mm/{task}/trial_{number}/
 ```
 
-| Recorder | CSV filenames | CSV columns |
-| --- | --- | --- |
-| [Finger-frame force](utils/recording/force_trial_csv_recorder.py) | `thumb.csv`, `middle.csv`, `index.csv` | `source_timestamp_sec, Fx, Fy, Fz` |
-| [Raw sensor force/torque](utils/recording/force_raw_csv_recorder.py) | `thumb_raw_force.csv`, `middle_raw_force.csv`, `index_raw_force.csv` | `source_timestamp_sec, Fx, Fy, Fz, Tx, Ty, Tz` |
-| [Object-origin pipeline](utils/recording/object_origin_csv_recorder.py) | `object_origin_thumb_force.csv`, `object_origin_middle_force.csv`, `object_origin_index_force.csv` | `source_timestamp_sec, Fx, Fy, Fz` |
+
+| Recorder                                                                | CSV filenames                                                                                      | CSV columns                                    |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| [Finger-frame force](utils/recording/force_trial_csv_recorder.py)       | `thumb.csv`, `middle.csv`, `index.csv`                                                             | `source_timestamp_sec, Fx, Fy, Fz`             |
+| [Raw sensor force/torque](utils/recording/force_raw_csv_recorder.py)    | `thumb_raw_force.csv`, `middle_raw_force.csv`, `index_raw_force.csv`                               | `source_timestamp_sec, Fx, Fy, Fz, Tx, Ty, Tz` |
+| [Object-origin pipeline](utils/recording/object_origin_csv_recorder.py) | `object_origin_thumb_force.csv`, `object_origin_middle_force.csv`, `object_origin_index_force.csv` | `source_timestamp_sec, Fx, Fy, Fz`             |
 
 Raw sensor values are ATI-calibrated and uncorrected. The optional object-origin
 pipeline applies the active central bias before its object rotation and
@@ -983,10 +1040,11 @@ during recording flags the trial for review.
 
 The processor publishes the finger children on `/tf_static`:
 
-| Parent | Child | Finger |
-| --- | --- | --- |
-| `sensor1` | `thumb` | Thumb |
-| `sensor3` | `index` | Index |
+
+| Parent    | Child    | Finger |
+| --------- | -------- | ------ |
+| `sensor1` | `thumb`  | Thumb  |
+| `sensor3` | `index`  | Index  |
 | `sensor2` | `middle` | Middle |
 
 The TF rotation is `C_i.T`, because TF stores the child's pose in the parent.
@@ -1006,22 +1064,23 @@ The corresponding Trigger services are
 `/ERIE_Manipulation/force/frame_bias_s2` (middle).
 
 ## Finger Force to Object Origin Frame Calculations
+
 Refer to [Object_Origin_ATI_publisher.py](utils/publishers/Object_Origin_ATI_publisher.py).
+
 <b><i><p style="font-size: 16px;">Finger Force 1 & Torque 1 to Object Origin Frame Rotation:</b></i>
 <p style="font-size: 13px;">
-<b>F<sub>obj_origin₁</sub></b> = R<sub>obj_origin←force</sub>(42°) F<sub>force₁</sub>&nbsp;&nbsp;&nbsp; </br>
+<b>F<sub>obj_origin₁</sub></b> = R<sub>obj_origin←force</sub>(42°) F<sub>force₁</sub>    </br>
 <b>τ<sub>obj_origin₁</sub></b> = R<sub>obj_origin←torque</sub>(42°) τ<sub>torque₁</sub>
 
 <b><i><p style="font-size: 16px;">Finger Force 2 & Torque 2 to Object Origin Frame Rotation:</b></i>
 <p style="font-size: 13px;">
-<b>F<sub>obj_origin₂</sub></b> = R<sub>obj_origin←force</sub>(42°) F<sub>force₂</sub>&nbsp;&nbsp;&nbsp; </br>
+<b>F<sub>obj_origin₂</sub></b> = R<sub>obj_origin←force</sub>(42°) F<sub>force₂</sub>    </br>
 <b>τ<sub>obj_origin₂</sub></b> = R<sub>obj_origin←torque</sub>(42°) τ<sub>torque₂</sub>
 
 <b><i><p style="font-size: 16px;">Finger Force 3 & Torque 3 to Object Origin Frame Rotation:</b></i>
 <p style="font-size: 13px;">
-<b>F<sub>obj_origin₃</sub></b> = R<sub>obj_origin←force</sub>(42°) F<sub>force₃</sub>&nbsp;&nbsp;&nbsp; </br>
+<b>F<sub>obj_origin₃</sub></b> = R<sub>obj_origin←force</sub>(42°) F<sub>force₃</sub>    </br>
 <b>τ<sub>obj_origin₃</sub></b> = R<sub>obj_origin←torque</sub>(42°) τ<sub>torque₃</sub>
-
 
 <b><i><p style="font-size: 16px;">Contact Point Solution (θ, h):</b></i>
 <p style="font-size: 13px;">
@@ -1032,17 +1091,17 @@ h<sub>i</sub> = H + (τ<sub>z</sub>′ − f<sub>y</sub>′·R·sin θ<sub>i</su
 <p style="font-size: 12px;">
 where l is the fixed lever offset from sensor origin to object origin, <i>R</i> is the object (cylinder) radius, and <i>H</i> is the sensor origin height offset.
 
-
 <b><i><p style="font-size: 16px;">Finger Force to Contact Frame Rotation:</b></i>
 <p style="font-size: 13px;">
 <b>F<sub>contact<sub>i</sub></sub></b> = R<sub>contact←object</sub>(θ<sub>i</sub>) F<sub>object<sub>i</sub></sub>
 <p style="font-size: 12px;">
 R<sub>contact←object</sub>(θ) =
-[ 0&nbsp;&nbsp;&nbsp;1&nbsp;&nbsp;&nbsp;0 ;
-−cos θ&nbsp;&nbsp;&nbsp;0&nbsp;&nbsp;&nbsp;sin θ ;
-sin θ&nbsp;&nbsp;&nbsp;0&nbsp;&nbsp;&nbsp;cos θ ]
+[ 0   1   0 ;
+−cos θ   0   sin θ ;
+sin θ   0   cos θ ]
 
 ## Error Calculations
+
 For finger to object refer to [relative_rotational_error_node.py](utils/calibration/relative_rotational_error_node.py).</br>
 For finger to base refer to [rotational_error_node.py](utils/calibration/rotational_error_node.py).
 
@@ -1069,5 +1128,6 @@ R<sub>error</sub>
 )
 − 3
 
-## Reference 
+## Reference
+
 ![Roll, pitch, and yaw reference](docs/images/roll_pitch_yaw.png)

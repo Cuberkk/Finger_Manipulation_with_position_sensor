@@ -1,18 +1,21 @@
+import numpy as np
 # Shared GUI, acquisition, and central ATI settings: literal assignments only.
 # This file is read without execution. Restart the affected process after edits.
 # With --demo: True uses live Sensor 4 TF only; False simulates all sensors.
 # Sensor 4 testing disables ATI bias/release checks. Ignored without --demo.
-DEMO_SENSOR4_ONLY = True
+DEMO_SENSOR4_ONLY = False
 
 # Successful cycles required for measured and practice trials, respectively.
 # Use positive integers. Restart the GUI after edits.
 training_target_cycles = 20
 formal_target_cycles = 5
 
-# Rest time between trials, tasks, and objects, in seconds.
-# Use finite nonnegative numbers; 0 skips rest and fractional seconds round up.
-trials = 60
-tasks = 120
+# Rest in seconds after the completed trial, even when the task changes.
+# The last practice before formal trials gets the full practice rest.
+# Switching objects overrides either trial rest. Restart the GUI after edits.
+# Use finite nonnegative numbers. Zero skips rest and fractional seconds round up.
+practice_trial_rest = 120
+formal_trial_rest = 60
 objects = 300
 
 # Preparation durations in seconds, before every trial.
@@ -74,8 +77,11 @@ SENSOR4_FROM_OBJECT = [
 # Rendering uses camera @ DISPLAY_INITIAL_ROTATION @ live_rotation about the model origin.
 # The mesh and task guides rotate together; axis error and accumulated angle are unchanged.
 # Use a proper 3 by 3 rotation matrix with literal numeric entries; identity adds no rotation.
+DISPlAY_ANGLE = -60.0
+cos_angle = np.cos(np.radians(DISPlAY_ANGLE))
+sin_angle = np.sin(np.radians(DISPlAY_ANGLE))
 DISPLAY_INITIAL_ROTATION = [
-    [0.0, 1.0, 0.0],
-    [-1.0, 0.0, 0.0],
+    [cos_angle, -sin_angle, 0.0],
+    [sin_angle, cos_angle, 0.0],
     [0.0, 0.0, 1.0],
 ]

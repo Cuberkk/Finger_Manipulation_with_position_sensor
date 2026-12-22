@@ -1,0 +1,1410 @@
+{
+  "user_number": "user00",
+  "started_local": "2026-12-21T15:03:17.113638-05:00",
+  "timezone": "America/New_York",
+  "demo": false,
+  "protocol_file": "/home/erie_lab/Documents/kxz365/Github_repos/Finger_manipulation_with_Polhemus/docs/user_study_docs/Trials_lookup.csv",
+  "rest_config_file": "/home/erie_lab/Documents/kxz365/Github_repos/Finger_manipulation_with_Polhemus/docs/user_study_docs/gui_config.py",
+  "rest_seconds": {
+    "formal_trial_rest_sec": 60,
+    "practice_trial_rest_sec": 120,
+    "objects_sec": 300
+  },
+  "gui_config_file": "/home/erie_lab/Documents/kxz365/Github_repos/Finger_manipulation_with_Polhemus/docs/user_study_docs/gui_config.py",
+  "display_initial_rotation": [
+    [
+      0.5000000000000001,
+      0.8660254037844386,
+      0.0
+    ],
+    [
+      -0.8660254037844386,
+      0.5000000000000001,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "formal_target_cycles": 5,
+  "training_target_cycles": 20,
+  "sensor4_only": false,
+  "orientation_source": "live_sensor4_tf",
+  "force_source": "live",
+  "configured_tf_wait_tolerance_ms": 500.0,
+  "configured_pose_rate_hz": 200.0,
+  "release_force_threshold_n": 0.5,
+  "rotation_cycle_quality": {
+    "axial_error_threshold_deg": 45.0,
+    "max_exceedance_ratio": 0.4,
+    "ratio_definition": "samples above angle threshold / valid axial-error samples",
+    "failure_comparison": "error > angle threshold and exceedance ratio > maximum",
+    "unavailable_error_policy": "exclude low-motion and unavailable errors from both counts",
+    "no_valid_samples_policy": "ratio unavailable; does not fail the exceedance rule",
+    "boundary_policy": "first armed neutral to completing neutral; completion sample belongs to ending cycle",
+    "applies_to": "practice and measured rotation trials"
+  },
+  "preparation_seconds": {
+    "pickup": 10,
+    "hold_neutral": 5
+  },
+  "advisor_chart_limits": {
+    "force_limit_n": 10.0,
+    "torque_limit_nmm": 100.0,
+    "range_mode": "absolute_magnitude",
+    "orientation": "horizontal",
+    "positive_color": "red",
+    "negative_color": "blue"
+  },
+  "user_id": "user00",
+  "assigned_sets": [
+    "set00"
+  ],
+  "user_assignments_file": "/home/erie_lab/Documents/kxz365/Github_repos/Finger_manipulation_with_Polhemus/docs/user_study_docs/user_set_assignments.json",
+  "task_sets_file": "/home/erie_lab/Documents/kxz365/Github_repos/Finger_manipulation_with_Polhemus/docs/user_study_docs/latin_square_design/task_sets.json",
+  "object_to_sensor4_matrix": [
+    [
+      -0.5,
+      0.8660254037844386,
+      0.0
+    ],
+    [
+      0.8660254037844386,
+      0.5,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      -1.0
+    ]
+  ],
+  "storage_layout_version": 5,
+  "participant_directory": "User000",
+  "trial_lookup": [
+    {
+      "Trial_Reference_Number": "P00",
+      "Status": "Practice",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": "NA"
+    },
+    {
+      "Trial_Reference_Number": "P01",
+      "Status": "Practice",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": "NA"
+    },
+    {
+      "Trial_Reference_Number": "P03",
+      "Status": "Practice",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": "NA"
+    },
+    {
+      "Trial_Reference_Number": "P02",
+      "Status": "Practice",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": "NA"
+    },
+    {
+      "Trial_Reference_Number": "20",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": 0
+    },
+    {
+      "Trial_Reference_Number": "30",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": 0
+    },
+    {
+      "Trial_Reference_Number": "10",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": 0
+    },
+    {
+      "Trial_Reference_Number": "00",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": 0
+    },
+    {
+      "Trial_Reference_Number": "21",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": 1
+    },
+    {
+      "Trial_Reference_Number": "31",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": 1
+    },
+    {
+      "Trial_Reference_Number": "11",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": 1
+    },
+    {
+      "Trial_Reference_Number": "01",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": 1
+    },
+    {
+      "Trial_Reference_Number": "12",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": 2
+    },
+    {
+      "Trial_Reference_Number": "22",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": 2
+    },
+    {
+      "Trial_Reference_Number": "02",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": 2
+    },
+    {
+      "Trial_Reference_Number": "32",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": 2
+    },
+    {
+      "Trial_Reference_Number": "03",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": 3
+    },
+    {
+      "Trial_Reference_Number": "13",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": 3
+    },
+    {
+      "Trial_Reference_Number": "33",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": 3
+    },
+    {
+      "Trial_Reference_Number": "23",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": 3
+    },
+    {
+      "Trial_Reference_Number": "14",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": 4
+    },
+    {
+      "Trial_Reference_Number": "24",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": 4
+    },
+    {
+      "Trial_Reference_Number": "04",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": 4
+    },
+    {
+      "Trial_Reference_Number": "34",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": 4
+    },
+    {
+      "Trial_Reference_Number": "05",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": 5
+    },
+    {
+      "Trial_Reference_Number": "15",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": 5
+    },
+    {
+      "Trial_Reference_Number": "35",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": 5
+    },
+    {
+      "Trial_Reference_Number": "25",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": 5
+    },
+    {
+      "Trial_Reference_Number": "16",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": 6
+    },
+    {
+      "Trial_Reference_Number": "26",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": 6
+    },
+    {
+      "Trial_Reference_Number": "06",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": 6
+    },
+    {
+      "Trial_Reference_Number": "36",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": 6
+    },
+    {
+      "Trial_Reference_Number": "07",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": 7
+    },
+    {
+      "Trial_Reference_Number": "17",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": 7
+    },
+    {
+      "Trial_Reference_Number": "37",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": 7
+    },
+    {
+      "Trial_Reference_Number": "27",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": 7
+    },
+    {
+      "Trial_Reference_Number": "38",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": 8
+    },
+    {
+      "Trial_Reference_Number": "08",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": 8
+    },
+    {
+      "Trial_Reference_Number": "28",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": 8
+    },
+    {
+      "Trial_Reference_Number": "18",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": 8
+    },
+    {
+      "Trial_Reference_Number": "39",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Gait",
+      "Trial_Number": 9
+    },
+    {
+      "Trial_Reference_Number": "09",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Roll",
+      "Trial_Number": 9
+    },
+    {
+      "Trial_Reference_Number": "29",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Yaw",
+      "Trial_Number": 9
+    },
+    {
+      "Trial_Reference_Number": "19",
+      "Status": "Formal",
+      "Diameter": 50,
+      "Task": "Pitch",
+      "Trial_Number": 9
+    },
+    {
+      "Trial_Reference_Number": "P06",
+      "Status": "Practice",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": "NA"
+    },
+    {
+      "Trial_Reference_Number": "P07",
+      "Status": "Practice",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": "NA"
+    },
+    {
+      "Trial_Reference_Number": "P05",
+      "Status": "Practice",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": "NA"
+    },
+    {
+      "Trial_Reference_Number": "P04",
+      "Status": "Practice",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": "NA"
+    },
+    {
+      "Trial_Reference_Number": "60",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": 0
+    },
+    {
+      "Trial_Reference_Number": "70",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": 0
+    },
+    {
+      "Trial_Reference_Number": "50",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": 0
+    },
+    {
+      "Trial_Reference_Number": "40",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": 0
+    },
+    {
+      "Trial_Reference_Number": "61",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": 1
+    },
+    {
+      "Trial_Reference_Number": "71",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": 1
+    },
+    {
+      "Trial_Reference_Number": "51",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": 1
+    },
+    {
+      "Trial_Reference_Number": "41",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": 1
+    },
+    {
+      "Trial_Reference_Number": "52",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": 2
+    },
+    {
+      "Trial_Reference_Number": "62",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": 2
+    },
+    {
+      "Trial_Reference_Number": "42",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": 2
+    },
+    {
+      "Trial_Reference_Number": "72",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": 2
+    },
+    {
+      "Trial_Reference_Number": "43",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": 3
+    },
+    {
+      "Trial_Reference_Number": "53",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": 3
+    },
+    {
+      "Trial_Reference_Number": "73",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": 3
+    },
+    {
+      "Trial_Reference_Number": "63",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": 3
+    },
+    {
+      "Trial_Reference_Number": "54",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": 4
+    },
+    {
+      "Trial_Reference_Number": "64",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": 4
+    },
+    {
+      "Trial_Reference_Number": "44",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": 4
+    },
+    {
+      "Trial_Reference_Number": "74",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": 4
+    },
+    {
+      "Trial_Reference_Number": "45",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": 5
+    },
+    {
+      "Trial_Reference_Number": "55",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": 5
+    },
+    {
+      "Trial_Reference_Number": "75",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": 5
+    },
+    {
+      "Trial_Reference_Number": "65",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": 5
+    },
+    {
+      "Trial_Reference_Number": "56",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": 6
+    },
+    {
+      "Trial_Reference_Number": "66",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": 6
+    },
+    {
+      "Trial_Reference_Number": "46",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": 6
+    },
+    {
+      "Trial_Reference_Number": "76",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": 6
+    },
+    {
+      "Trial_Reference_Number": "47",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": 7
+    },
+    {
+      "Trial_Reference_Number": "57",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": 7
+    },
+    {
+      "Trial_Reference_Number": "77",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": 7
+    },
+    {
+      "Trial_Reference_Number": "67",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": 7
+    },
+    {
+      "Trial_Reference_Number": "78",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": 8
+    },
+    {
+      "Trial_Reference_Number": "48",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": 8
+    },
+    {
+      "Trial_Reference_Number": "68",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": 8
+    },
+    {
+      "Trial_Reference_Number": "58",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": 8
+    },
+    {
+      "Trial_Reference_Number": "79",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Gait",
+      "Trial_Number": 9
+    },
+    {
+      "Trial_Reference_Number": "49",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Roll",
+      "Trial_Number": 9
+    },
+    {
+      "Trial_Reference_Number": "69",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Yaw",
+      "Trial_Number": 9
+    },
+    {
+      "Trial_Reference_Number": "59",
+      "Status": "Formal",
+      "Diameter": 80,
+      "Task": "Pitch",
+      "Trial_Number": 9
+    }
+  ],
+  "trials": [
+    {
+      "reference": "P00",
+      "code": "50RPractice",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": null,
+      "practice": true
+    },
+    {
+      "reference": "P01",
+      "code": "50PPractice",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": null,
+      "practice": true
+    },
+    {
+      "reference": "P03",
+      "code": "50GPractice",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": null,
+      "practice": true
+    },
+    {
+      "reference": "P02",
+      "code": "50YPractice",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": null,
+      "practice": true
+    },
+    {
+      "reference": "20",
+      "code": "50Y0",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": 0,
+      "practice": false
+    },
+    {
+      "reference": "30",
+      "code": "50G0",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": 0,
+      "practice": false
+    },
+    {
+      "reference": "10",
+      "code": "50P0",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": 0,
+      "practice": false
+    },
+    {
+      "reference": "00",
+      "code": "50R0",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": 0,
+      "practice": false
+    },
+    {
+      "reference": "21",
+      "code": "50Y1",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": 1,
+      "practice": false
+    },
+    {
+      "reference": "31",
+      "code": "50G1",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": 1,
+      "practice": false
+    },
+    {
+      "reference": "11",
+      "code": "50P1",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": 1,
+      "practice": false
+    },
+    {
+      "reference": "01",
+      "code": "50R1",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": 1,
+      "practice": false
+    },
+    {
+      "reference": "12",
+      "code": "50P2",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": 2,
+      "practice": false
+    },
+    {
+      "reference": "22",
+      "code": "50Y2",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": 2,
+      "practice": false
+    },
+    {
+      "reference": "02",
+      "code": "50R2",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": 2,
+      "practice": false
+    },
+    {
+      "reference": "32",
+      "code": "50G2",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": 2,
+      "practice": false
+    },
+    {
+      "reference": "03",
+      "code": "50R3",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": 3,
+      "practice": false
+    },
+    {
+      "reference": "13",
+      "code": "50P3",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": 3,
+      "practice": false
+    },
+    {
+      "reference": "33",
+      "code": "50G3",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": 3,
+      "practice": false
+    },
+    {
+      "reference": "23",
+      "code": "50Y3",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": 3,
+      "practice": false
+    },
+    {
+      "reference": "14",
+      "code": "50P4",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": 4,
+      "practice": false
+    },
+    {
+      "reference": "24",
+      "code": "50Y4",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": 4,
+      "practice": false
+    },
+    {
+      "reference": "04",
+      "code": "50R4",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": 4,
+      "practice": false
+    },
+    {
+      "reference": "34",
+      "code": "50G4",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": 4,
+      "practice": false
+    },
+    {
+      "reference": "05",
+      "code": "50R5",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": 5,
+      "practice": false
+    },
+    {
+      "reference": "15",
+      "code": "50P5",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": 5,
+      "practice": false
+    },
+    {
+      "reference": "35",
+      "code": "50G5",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": 5,
+      "practice": false
+    },
+    {
+      "reference": "25",
+      "code": "50Y5",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": 5,
+      "practice": false
+    },
+    {
+      "reference": "16",
+      "code": "50P6",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": 6,
+      "practice": false
+    },
+    {
+      "reference": "26",
+      "code": "50Y6",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": 6,
+      "practice": false
+    },
+    {
+      "reference": "06",
+      "code": "50R6",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": 6,
+      "practice": false
+    },
+    {
+      "reference": "36",
+      "code": "50G6",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": 6,
+      "practice": false
+    },
+    {
+      "reference": "07",
+      "code": "50R7",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": 7,
+      "practice": false
+    },
+    {
+      "reference": "17",
+      "code": "50P7",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": 7,
+      "practice": false
+    },
+    {
+      "reference": "37",
+      "code": "50G7",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": 7,
+      "practice": false
+    },
+    {
+      "reference": "27",
+      "code": "50Y7",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": 7,
+      "practice": false
+    },
+    {
+      "reference": "38",
+      "code": "50G8",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": 8,
+      "practice": false
+    },
+    {
+      "reference": "08",
+      "code": "50R8",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": 8,
+      "practice": false
+    },
+    {
+      "reference": "28",
+      "code": "50Y8",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": 8,
+      "practice": false
+    },
+    {
+      "reference": "18",
+      "code": "50P8",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": 8,
+      "practice": false
+    },
+    {
+      "reference": "39",
+      "code": "50G9",
+      "diameter_mm": 50,
+      "task": "finger_gating",
+      "repetition": 9,
+      "practice": false
+    },
+    {
+      "reference": "09",
+      "code": "50R9",
+      "diameter_mm": 50,
+      "task": "roll",
+      "repetition": 9,
+      "practice": false
+    },
+    {
+      "reference": "29",
+      "code": "50Y9",
+      "diameter_mm": 50,
+      "task": "yaw",
+      "repetition": 9,
+      "practice": false
+    },
+    {
+      "reference": "19",
+      "code": "50P9",
+      "diameter_mm": 50,
+      "task": "pitch",
+      "repetition": 9,
+      "practice": false
+    },
+    {
+      "reference": "P06",
+      "code": "80YPractice",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": null,
+      "practice": true
+    },
+    {
+      "reference": "P07",
+      "code": "80GPractice",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": null,
+      "practice": true
+    },
+    {
+      "reference": "P05",
+      "code": "80PPractice",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": null,
+      "practice": true
+    },
+    {
+      "reference": "P04",
+      "code": "80RPractice",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": null,
+      "practice": true
+    },
+    {
+      "reference": "60",
+      "code": "80Y0",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": 0,
+      "practice": false
+    },
+    {
+      "reference": "70",
+      "code": "80G0",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": 0,
+      "practice": false
+    },
+    {
+      "reference": "50",
+      "code": "80P0",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": 0,
+      "practice": false
+    },
+    {
+      "reference": "40",
+      "code": "80R0",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": 0,
+      "practice": false
+    },
+    {
+      "reference": "61",
+      "code": "80Y1",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": 1,
+      "practice": false
+    },
+    {
+      "reference": "71",
+      "code": "80G1",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": 1,
+      "practice": false
+    },
+    {
+      "reference": "51",
+      "code": "80P1",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": 1,
+      "practice": false
+    },
+    {
+      "reference": "41",
+      "code": "80R1",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": 1,
+      "practice": false
+    },
+    {
+      "reference": "52",
+      "code": "80P2",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": 2,
+      "practice": false
+    },
+    {
+      "reference": "62",
+      "code": "80Y2",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": 2,
+      "practice": false
+    },
+    {
+      "reference": "42",
+      "code": "80R2",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": 2,
+      "practice": false
+    },
+    {
+      "reference": "72",
+      "code": "80G2",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": 2,
+      "practice": false
+    },
+    {
+      "reference": "43",
+      "code": "80R3",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": 3,
+      "practice": false
+    },
+    {
+      "reference": "53",
+      "code": "80P3",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": 3,
+      "practice": false
+    },
+    {
+      "reference": "73",
+      "code": "80G3",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": 3,
+      "practice": false
+    },
+    {
+      "reference": "63",
+      "code": "80Y3",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": 3,
+      "practice": false
+    },
+    {
+      "reference": "54",
+      "code": "80P4",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": 4,
+      "practice": false
+    },
+    {
+      "reference": "64",
+      "code": "80Y4",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": 4,
+      "practice": false
+    },
+    {
+      "reference": "44",
+      "code": "80R4",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": 4,
+      "practice": false
+    },
+    {
+      "reference": "74",
+      "code": "80G4",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": 4,
+      "practice": false
+    },
+    {
+      "reference": "45",
+      "code": "80R5",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": 5,
+      "practice": false
+    },
+    {
+      "reference": "55",
+      "code": "80P5",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": 5,
+      "practice": false
+    },
+    {
+      "reference": "75",
+      "code": "80G5",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": 5,
+      "practice": false
+    },
+    {
+      "reference": "65",
+      "code": "80Y5",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": 5,
+      "practice": false
+    },
+    {
+      "reference": "56",
+      "code": "80P6",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": 6,
+      "practice": false
+    },
+    {
+      "reference": "66",
+      "code": "80Y6",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": 6,
+      "practice": false
+    },
+    {
+      "reference": "46",
+      "code": "80R6",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": 6,
+      "practice": false
+    },
+    {
+      "reference": "76",
+      "code": "80G6",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": 6,
+      "practice": false
+    },
+    {
+      "reference": "47",
+      "code": "80R7",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": 7,
+      "practice": false
+    },
+    {
+      "reference": "57",
+      "code": "80P7",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": 7,
+      "practice": false
+    },
+    {
+      "reference": "77",
+      "code": "80G7",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": 7,
+      "practice": false
+    },
+    {
+      "reference": "67",
+      "code": "80Y7",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": 7,
+      "practice": false
+    },
+    {
+      "reference": "78",
+      "code": "80G8",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": 8,
+      "practice": false
+    },
+    {
+      "reference": "48",
+      "code": "80R8",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": 8,
+      "practice": false
+    },
+    {
+      "reference": "68",
+      "code": "80Y8",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": 8,
+      "practice": false
+    },
+    {
+      "reference": "58",
+      "code": "80P8",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": 8,
+      "practice": false
+    },
+    {
+      "reference": "79",
+      "code": "80G9",
+      "diameter_mm": 80,
+      "task": "finger_gating",
+      "repetition": 9,
+      "practice": false
+    },
+    {
+      "reference": "49",
+      "code": "80R9",
+      "diameter_mm": 80,
+      "task": "roll",
+      "repetition": 9,
+      "practice": false
+    },
+    {
+      "reference": "69",
+      "code": "80Y9",
+      "diameter_mm": 80,
+      "task": "yaw",
+      "repetition": 9,
+      "practice": false
+    },
+    {
+      "reference": "59",
+      "code": "80P9",
+      "diameter_mm": 80,
+      "task": "pitch",
+      "repetition": 9,
+      "practice": false
+    }
+  ]
+}

@@ -9,6 +9,11 @@ INK = "#17273D"
 MUTED = "#65758A"
 TEAL = "#147D79"
 TRACK = "#E5EEED"
+REST_TITLES = {
+    "practice_trial_rest": "Rest after a practice trial",
+    "formal_trial_rest": "Rest after a formal trial",
+    "objects": "Rest between objects",
+}
 
 
 class RestCountdownView(tk.Frame):
@@ -95,9 +100,7 @@ class RestCountdownView(tk.Frame):
         if kind == "preparation":
             title = "Ready" if complete else "Get ready"
         else:
-            title = "Rest skipped" if skipped else "Rest complete" if complete else "Rest between " + {
-                "trials": "trials", "tasks": "tasks", "objects": "objects",
-            }.get(kind, "trials")
+            title = "Rest skipped" if skipped else "Rest complete" if complete else REST_TITLES[kind]
         c.create_text(width / 2, height * .085, text=title, fill=TEAL if complete else INK,
                       font=font(24, True), width=text_width, justify="center")
         if next_label:

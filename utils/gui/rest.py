@@ -1,4 +1,4 @@
-"""Literal study settings and monotonic countdowns, independent of Tk and ROS."""
+"""Study settings and monotonic countdowns, independent of Tk and ROS."""
 from __future__ import annotations
 
 import ast
@@ -13,7 +13,8 @@ import numpy as np
 from utils.gui.study_model import TrialSpec
 
 
-_KINDS = ("trials", "tasks", "objects")
+_KINDS = ("formal_trial_rest", "practice_trial_rest", "objects")
+_LEGACY_REST_NAMES = {"trials": "formal_trial_rest", "tasks": "practice_trial_rest"}
 _STUDY_SETTINGS = ("SENSOR4_FROM_OBJECT",)
 _OPTIONAL_SETTINGS = ("TF_WAIT_TOLERANCE_MS", "FORCE_LIMIT_N", "TORQUE_LIMIT_NMM",
                       "NIDAQ_SAMPLE_RATE_HZ", "LABJACK_SAMPLE_RATE_HZ", "POSE_RATE_HZ",
@@ -21,6 +22,7 @@ _OPTIONAL_SETTINGS = ("TF_WAIT_TOLERANCE_MS", "FORCE_LIMIT_N", "TORQUE_LIMIT_NMM
                       "AXIAL_ERROR_THRESHOLD_DEG", "AXIAL_ERROR_MAX_EXCEEDANCE_RATIO",
                       "DEMO_SENSOR4_ONLY", "formal_target_cycles", "training_target_cycles",
                       "DISPLAY_INITIAL_ROTATION", "FINGER_FRAME_BIAS_BASE_FROM_FINGER")
+_SETTING_NAMES = _KINDS + _STUDY_SETTINGS + _OPTIONAL_SETTINGS
 DEFAULT_TF_WAIT_TOLERANCE_MS = 500.0
 DEFAULT_FORCE_LIMIT_N = 10.0
 DEFAULT_TORQUE_LIMIT_NMM = 100.0
@@ -55,14 +57,14 @@ class RestSpec:
 
     def __post_init__(self):
         if self.kind not in _KINDS:
-            raise ValueError("Rest kind must be trials, tasks, or objects.")
+            raise ValueError("Unknown rest kind. Expected one of " + ", ".join(_KINDS) + ".")
         _whole_seconds(self.total_sec, "Rest duration")
 
 
 @dataclass(frozen=True)
 class RestTimes:
-    trials_sec: int
-    tasks_sec: int
+    formal_trial_rest_sec: int
+    practice_trial_rest_sec: int
     objects_sec: int
 
     def __post_init__(self):
@@ -70,14 +72,12 @@ class RestTimes:
             _whole_seconds(getattr(self, f"{kind}_sec"), kind)
 
     def between(self, previous: TrialSpec, next: TrialSpec) -> RestSpec:
-        """Use one boundary duration: object changes take priority over tasks.
-
-        Practice and measured repetitions within the same task/object use the
-        ordinary trial rest. Boundary durations are not added together.
-        """
-        kind = ("objects" if previous.diameter_mm != next.diameter_mm else
-                "tasks" if previous.task != next.task else "trials")
-        return RestSpec(kind, getattr(self, f"{kind}_sec"))
+        """Use the completed trial's rest unless the next trial changes objects."""
+        if previous.diameter_mm != next.diameter_mm:
+            return RestSpec("objects", self.objects_sec)
+        if previous.practice:
+            return RestSpec("practice_trial_rest", self.practice_trial_rest_sec)
+        return RestSpec("formal_trial_rest", self.formal_trial_rest_sec)
 
 
 @dataclass(frozen=True)
@@ -103,15 +103,56 @@ class StudySettings:
     pose_rate_hz: float = DEFAULT_POSE_RATE_HZ
 
 
-def _read_literal_settings(path: str | Path) -> dict:
-    """Read only whitelisted literal assignments, never importing the file."""
+_ARITHMETIC = {ast.Add: operator.add, ast.Sub: operator.sub,
+               ast.Mult: operator.mul, ast.Div: operator.truediv}
+_NUMPY_FUNCTIONS = {"sin": np.sin, "cos": np.cos, "radians": np.radians,
+                    "deg2rad": np.deg2rad, "sqrt": np.sqrt}
+
+
+def _setting_value(node, values, numpy_enabled):
+    """Resolve scalar expressions and matrix entries without executing file code."""
+    def number(operand):
+        value = _setting_value(operand, values, numpy_enabled)
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError("Expected a finite number.")
+        return value
+
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, (ast.List, ast.Tuple)):
+        return [_setting_value(item, values, numpy_enabled) for item in node.elts]
+    if isinstance(node, ast.Name):
+        if node.id not in values:
+            raise ValueError(f"Unknown name {node.id}. Define it before use.")
+        return values[node.id]
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        value = number(node.operand)
+        return -value if isinstance(node.op, ast.USub) else value
+    if isinstance(node, ast.BinOp) and type(node.op) in _ARITHMETIC:
+        return _ARITHMETIC[type(node.op)](number(node.left), number(node.right))
+    if (numpy_enabled and isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "np"
+            and node.func.attr in _NUMPY_FUNCTIONS and len(node.args) == 1 and not node.keywords):
+        with np.errstate(invalid="raise", over="raise"):
+            return float(_NUMPY_FUNCTIONS[node.func.attr](float(number(node.args[0]))))
+    raise ValueError("Unsupported configuration expression.")
+
+
+def _read_settings(path: str | Path) -> dict:
+    """Read settings and allow numeric helpers referenced by later assignments."""
     path = Path(path)
     try:
         module = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
     except SyntaxError as exc:
         raise ValueError(f"Invalid study configuration: {exc.msg}") from exc
     values = {}
+    unused_helpers = set()
+    numpy_enabled = False
     for statement in module.body:
+        if (isinstance(statement, ast.Import) and len(statement.names) == 1
+                and statement.names[0].name == "numpy" and statement.names[0].asname == "np"):
+            numpy_enabled = True
+            continue
         if (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
                 and isinstance(statement.value.value, str)):
             continue
@@ -121,18 +162,34 @@ def _read_literal_settings(path: str | Path) -> dict:
         elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
             name, expression = statement.target.id, statement.value
         else:
-            raise ValueError("Study configuration must contain only literal assignments to "
-                             + ", ".join(_KINDS + _STUDY_SETTINGS + _OPTIONAL_SETTINGS) + ".")
-        if name not in _KINDS + _STUDY_SETTINGS + _OPTIONAL_SETTINGS or name in values:
+            raise ValueError(f"Line {statement.lineno}: only assignments and 'import numpy as np' "
+                             "are allowed in study settings.")
+        if name in values or name == "np":
             raise ValueError(f"Unexpected or duplicate study setting: {name}.")
         try:
-            values[name] = ast.literal_eval(expression)
-        except (TypeError, ValueError, SyntaxError) as exc:
-            raise ValueError(f"{name} must be a literal value.") from exc
-    return values
+            value = _setting_value(expression, values, numpy_enabled)
+        except (ArithmeticError, ValueError) as exc:
+            raise ValueError(f"Line {statement.lineno}, {name}: {exc}") from exc
+        unused_helpers.difference_update(node.id for node in ast.walk(expression)
+                                         if isinstance(node, ast.Name))
+        if name not in _SETTING_NAMES and name not in _LEGACY_REST_NAMES:
+            if type(value) not in (int, float):
+                raise ValueError(f"Unexpected study setting: {name}.")
+            unused_helpers.add(name)
+        values[name] = value
+    # Catch misspelled settings even though helper names are user-defined.
+    if unused_helpers:
+        raise ValueError("Unexpected study setting: " + ", ".join(sorted(unused_helpers)) + ".")
+    return {name: value for name, value in values.items()
+            if name in _SETTING_NAMES or name in _LEGACY_REST_NAMES}
 
 
 def _rest_times_from_values(values: dict) -> RestTimes:
+    # Map older configuration files to the same completed-trial rule.
+    if values.keys() & _LEGACY_REST_NAMES.keys():
+        if values.keys() & _LEGACY_REST_NAMES.values():
+            raise ValueError("Do not mix trials/tasks with formal_trial_rest/practice_trial_rest.")
+        values = {_LEGACY_REST_NAMES.get(key, key): value for key, value in values.items()}
     missing = set(_KINDS) - values.keys()
     if missing:
         raise ValueError("Missing rest time settings: " + ", ".join(sorted(missing)) + ".")
@@ -152,12 +209,12 @@ def _rest_times_from_values(values: dict) -> RestTimes:
 
 
 def load_rest_times(path: str | Path) -> RestTimes:
-    """Read literal second settings without executing the configuration file.
+    """Read second settings without executing the configuration file.
 
     Rest-only files remain supported. Positive fractional seconds round up so
     the integer-second rest never shortens the requested duration.
     """
-    return _rest_times_from_values(_read_literal_settings(path))
+    return _rest_times_from_values(_read_settings(path))
 
 
 def _rotation_setting(value, name: str) -> np.ndarray:
@@ -228,12 +285,12 @@ def _bounded_setting(value, name: str, maximum: float) -> float:
 
 
 def load_study_settings(path: str | Path) -> StudySettings:
-    """Load literal study, acquisition, timing, quality and display settings.
+    """Load study, acquisition, timing, quality and display settings.
 
     Files with rest and mounting settings retain optional defaults.
     The configuration file is parsed without executing Python code.
     """
-    values = _read_literal_settings(path)
+    values = _read_settings(path)
     if type(values.get("DEMO_SENSOR4_ONLY", False)) is not bool:
         raise ValueError("DEMO_SENSOR4_ONLY must be True or False.")
     missing = set(_STUDY_SETTINGS) - values.keys()

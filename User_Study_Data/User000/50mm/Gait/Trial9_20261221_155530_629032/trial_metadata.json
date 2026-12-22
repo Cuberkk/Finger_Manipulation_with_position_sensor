@@ -1,0 +1,781 @@
+{
+  "user_number": "user00",
+  "trial": {
+    "reference": "39",
+    "code": "50G9",
+    "diameter_mm": 50,
+    "task": "finger_gating",
+    "repetition": 9,
+    "practice": false
+  },
+  "started_local": "2026-12-21T15:55:30.629032-05:00",
+  "gui_config_file": "/home/erie_lab/Documents/kxz365/Github_repos/Finger_manipulation_with_Polhemus/docs/user_study_docs/gui_config.py",
+  "display_initial_rotation": [
+    [
+      0.5000000000000001,
+      0.8660254037844386,
+      0.0
+    ],
+    [
+      -0.8660254037844386,
+      0.5000000000000001,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "formal_target_cycles": 5,
+  "training_target_cycles": 20,
+  "sensor4_only": false,
+  "orientation_source": "live_sensor4_tf",
+  "force_source": "live",
+  "configured_tf_wait_tolerance_ms": 500.0,
+  "configured_pose_rate_hz": 200.0,
+  "release_force_threshold_n": 0.5,
+  "rotation_cycle_quality": {
+    "axial_error_threshold_deg": 45.0,
+    "max_exceedance_ratio": 0.4,
+    "ratio_definition": "samples above angle threshold / valid axial-error samples",
+    "failure_comparison": "error > angle threshold and exceedance ratio > maximum",
+    "unavailable_error_policy": "exclude low-motion and unavailable errors from both counts",
+    "no_valid_samples_policy": "ratio unavailable; does not fail the exceedance rule",
+    "boundary_policy": "first armed neutral to completing neutral; completion sample belongs to ending cycle",
+    "applies_to": "practice and measured rotation trials",
+    "enabled": true
+  },
+  "preparation_seconds": {
+    "pickup": 10,
+    "hold_neutral": 5
+  },
+  "advisor_chart_limits": {
+    "force_limit_n": 10.0,
+    "torque_limit_nmm": 100.0,
+    "range_mode": "absolute_magnitude",
+    "orientation": "horizontal",
+    "positive_color": "red",
+    "negative_color": "blue"
+  },
+  "user_id": "user00",
+  "assigned_sets": [
+    "set00"
+  ],
+  "user_assignments_file": "/home/erie_lab/Documents/kxz365/Github_repos/Finger_manipulation_with_Polhemus/docs/user_study_docs/user_set_assignments.json",
+  "task_sets_file": "/home/erie_lab/Documents/kxz365/Github_repos/Finger_manipulation_with_Polhemus/docs/user_study_docs/latin_square_design/task_sets.json",
+  "trial_lookup": {
+    "Trial_Reference_Number": "39",
+    "Status": "Formal",
+    "Diameter": 50,
+    "Task": "Gait",
+    "Trial_Number": 9
+  },
+  "started_utc": "2026-12-21T20:55:30.629+00:00",
+  "timezone": "America/New_York",
+  "demo": false,
+  "data_recorded": true,
+  "demo_cycle_count_skipped": false,
+  "recording_kind": "trial",
+  "target_cycles": 5,
+  "neutral_deg": 5.0,
+  "cycle_detection": "direction_sequence",
+  "cycle_sequence": [
+    "neutral",
+    "positive",
+    "neutral",
+    "negative",
+    "neutral"
+  ],
+  "cycle_direction_definition": "positive > neutral_deg; negative < -neutral_deg; no target required",
+  "attempted_cycles": 5,
+  "failed_cycle_count": 0,
+  "failed_cycles": [],
+  "cycle_results": [
+    {
+      "attempt_number": 1,
+      "successful_cycle_number": 1,
+      "failed": false,
+      "start_source_timestamp_sec": 1797886530.6235082,
+      "end_source_timestamp_sec": 1797886536.2527456,
+      "start_elapsed_sec": 0.0,
+      "end_elapsed_sec": 5.6275964670003304,
+      "valid_samples": 303,
+      "exceeding_samples": 42,
+      "exceedance_ratio": 0.13861386138613863
+    },
+    {
+      "attempt_number": 2,
+      "successful_cycle_number": 2,
+      "failed": false,
+      "start_source_timestamp_sec": 1797886536.2527456,
+      "end_source_timestamp_sec": 1797886538.3040967,
+      "start_elapsed_sec": 5.6275964670003304,
+      "end_elapsed_sec": 7.677912520999598,
+      "valid_samples": 296,
+      "exceeding_samples": 38,
+      "exceedance_ratio": 0.12837837837837837
+    },
+    {
+      "attempt_number": 3,
+      "successful_cycle_number": 3,
+      "failed": false,
+      "start_source_timestamp_sec": 1797886538.3040967,
+      "end_source_timestamp_sec": 1797886540.183282,
+      "start_elapsed_sec": 7.677912520999598,
+      "end_elapsed_sec": 9.560180484999364,
+      "valid_samples": 278,
+      "exceeding_samples": 26,
+      "exceedance_ratio": 0.09352517985611511
+    },
+    {
+      "attempt_number": 4,
+      "successful_cycle_number": 4,
+      "failed": false,
+      "start_source_timestamp_sec": 1797886540.183282,
+      "end_source_timestamp_sec": 1797886542.122133,
+      "start_elapsed_sec": 9.560180484999364,
+      "end_elapsed_sec": 11.507810971999788,
+      "valid_samples": 293,
+      "exceeding_samples": 19,
+      "exceedance_ratio": 0.06484641638225255
+    },
+    {
+      "attempt_number": 5,
+      "successful_cycle_number": 5,
+      "failed": false,
+      "start_source_timestamp_sec": 1797886542.122133,
+      "end_source_timestamp_sec": 1797886544.0987434,
+      "start_elapsed_sec": 11.507810971999788,
+      "end_elapsed_sec": 13.472471008999491,
+      "valid_samples": 293,
+      "exceeding_samples": 46,
+      "exceedance_ratio": 0.15699658703071673
+    }
+  ],
+  "neutral_crossing": "linear_between_adjacent_valid_samples",
+  "count_mode": "automatic_rotation_with_manual",
+  "mesh": "/home/erie_lab/Documents/kxz365/Github_repos/Finger_manipulation_with_Polhemus/utils/object_meshes/50mm.glb",
+  "mesh_origin_xyz": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "mesh_coordinate_unit": "mm",
+  "mesh_to_sensor4_matrix": [
+    [
+      -0.5,
+      0.8660254037844386,
+      0.0
+    ],
+    [
+      0.8660254037844386,
+      0.5,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      -1.0
+    ]
+  ],
+  "object_to_sensor4_matrix": [
+    [
+      -0.5,
+      0.8660254037844386,
+      0.0
+    ],
+    [
+      0.8660254037844386,
+      0.5,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      -1.0
+    ]
+  ],
+  "rotation_frame": "moving_object",
+  "mesh_rotation_frame": "pickup_object",
+  "mesh_baseline_xyzw": [
+    -0.005613424464937367,
+    0.02237016194838002,
+    0.9847385489657847,
+    0.17250523325667672
+  ],
+  "mesh_baseline_source_timestamp_sec": 1797886515.491295,
+  "mesh_relative_orientation_formula": "A.T @ R_pickup.T @ Rt @ A",
+  "baseline_xyzw": [
+    0.009050033425125056,
+    -0.018628115595767793,
+    0.9996818116590157,
+    -0.014400195918924262
+  ],
+  "baseline_source_timestamp_sec": 1797886530.6235082,
+  "neutral_reset_events": [],
+  "orientation_tf": {
+    "parent": "polhemus_base",
+    "child": "sensor4"
+  },
+  "relative_orientation_formula": "A.T @ R0.T @ Rt @ A",
+  "axis_error_frame": "previous_object",
+  "axis_error_formula": "degrees(acos(abs(dot(increment_axis, task_axis))))",
+  "axis_increment_formula": "A.T @ R_previous.T @ R_current @ A",
+  "axis_error_minimum_rotation_deg": 0.05,
+  "axis_error_max_gap_sec": 0.5,
+  "incremental_angle_definition": "sum of signed task-axis twist from consecutive valid poses",
+  "cycle_angle_definition": "sum of signed task-axis increments since the latest tracking reference",
+  "cycle_angle_reset_policy": "re-zero on first valid pose after a tracking interruption",
+  "rotation_release_detection": {
+    "enabled": true,
+    "threshold_n": 0.5,
+    "force_metric": "sum of three bias-corrected finger-force magnitudes",
+    "max_force_age_sec": 0.5,
+    "neutral_policy": "preserve original trial neutral; cancel unfinished cycle only",
+    "applies_to": "practice and measured rotation trials"
+  },
+  "force_unit": "N",
+  "raw_torque_unit": "N*mm",
+  "force_axes": "finger frame",
+  "transformed_components": [
+    "Fx",
+    "Fy",
+    "Fz"
+  ],
+  "topics": {
+    "thumb": "/ERIE_Manipulation/force/force_s1_finger1",
+    "index": "/ERIE_Manipulation/force/force_s3_finger3",
+    "middle": "/ERIE_Manipulation/force/force_s2_finger2"
+  },
+  "sensor_mapping": {
+    "thumb": 1,
+    "index": 3,
+    "middle": 2
+  },
+  "require_all_force": true,
+  "raw_topics": {
+    "thumb": "/ERIE_Manipulation/acquisition/wrench_s1_uncorrected",
+    "index": "/ERIE_Manipulation/acquisition/wrench_s3_uncorrected",
+    "middle": "/ERIE_Manipulation/acquisition/wrench_s2_uncorrected"
+  },
+  "raw_axes": "ATI sensor frame",
+  "raw_bias_applied": false,
+  "force_bias": {
+    "schema_version": 1,
+    "captured_utc": "2026-12-21T20:55:30.628+00:00",
+    "processor_id": "5637ccb01f0049eabccae4e1e0acbfef",
+    "generation": 98,
+    "request_id": 98,
+    "status_seq": 22712,
+    "biases": {
+      "1": [
+        -0.26127566493630344,
+        -3.0120075842413554,
+        0.9838709291576219,
+        -29.42975642956349,
+        2.098844796603863,
+        30.187759772118714
+      ],
+      "2": [
+        1.6055216283785856,
+        3.2674527959680124,
+        4.7138400222214,
+        51.609886288335375,
+        -2.7347467964293912,
+        34.73237741199968
+      ],
+      "3": [
+        -0.18011111942652494,
+        -0.6136026701712511,
+        0.449818693845425,
+        -7.166126839569492,
+        -2.813230706154131,
+        39.776677202631994
+      ]
+    },
+    "bias_metadata": {
+      "bias_time_sec": 5.0,
+      "data_kind": "calibrated_uncorrected_wrench",
+      "elapsed_sec": 6.014473665998594,
+      "force_unit": "N",
+      "sample_counts": {
+        "1": 1857,
+        "2": 1857,
+        "3": 1741
+      },
+      "timestamp_semantics": "source_host_read_completion",
+      "torque_unit": "N-mm",
+      "warmup_sec": 0.5,
+      "window_end_unix_sec": 1797886502.70862,
+      "window_start_unix_sec": 1797886497.70862
+    },
+    "fields": [
+      "Fx",
+      "Fy",
+      "Fz",
+      "Tx",
+      "Ty",
+      "Tz"
+    ],
+    "units": {
+      "force": "N",
+      "torque": "N\u00b7mm"
+    },
+    "coordinate_frame": "ati_sensor",
+    "sensors": {
+      "thumb": 1,
+      "index": 3,
+      "middle": 2
+    },
+    "correction": "corrected = uncorrected - bias",
+    "finger_frames": {
+      "1": {
+        "base_from_finger_at_bias": [
+          [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "calibrated_at_unix_sec": 1797886513.3473086,
+        "finger_frame": "thumb",
+        "finger_from_sensor": [
+          [
+            0.9963279222047342,
+            -0.07675335759171975,
+            -0.03794197587889525
+          ],
+          [
+            0.03757378287337565,
+            0.7901544076525125,
+            -0.6117550350490721
+          ],
+          [
+            0.07693427243941092,
+            0.608082999405266,
+            0.7901368131902942
+          ]
+        ],
+        "generation": 80,
+        "sensor_frame": "sensor1",
+        "source_timestamp_sec": 1797886513.3440504,
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "2": {
+        "base_from_finger_at_bias": [
+          [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "calibrated_at_unix_sec": 1797886508.5400152,
+        "finger_frame": "middle",
+        "finger_from_sensor": [
+          [
+            0.9651714326927464,
+            0.0756355381511839,
+            -0.25044634332010507
+          ],
+          [
+            -0.010059367515995177,
+            0.9673181606882658,
+            0.2533661088777434
+          ],
+          [
+            0.26142477816574555,
+            -0.24202239849082396,
+            0.9343887006967387
+          ]
+        ],
+        "generation": 79,
+        "sensor_frame": "sensor2",
+        "source_timestamp_sec": 1797886508.5389733,
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "3": {
+        "base_from_finger_at_bias": [
+          [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "calibrated_at_unix_sec": 1797886505.2356834,
+        "finger_frame": "index",
+        "finger_from_sensor": [
+          [
+            0.9591422514668277,
+            -0.15631385538210346,
+            -0.23582222131666875
+          ],
+          [
+            0.23004421713453088,
+            0.9160916605670837,
+            0.32841395768512105
+          ],
+          [
+            0.16469911843754914,
+            -0.36924524107295753,
+            0.9146213163549535
+          ]
+        ],
+        "generation": 81,
+        "sensor_frame": "sensor3",
+        "source_timestamp_sec": 1797886505.2315056,
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  },
+  "finger_frame_calibration": {
+    "1": {
+      "base_from_finger_at_bias": [
+        [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "calibrated_at_unix_sec": 1797886513.3473086,
+      "finger_frame": "thumb",
+      "finger_from_sensor": [
+        [
+          0.9963279222047342,
+          -0.07675335759171975,
+          -0.03794197587889525
+        ],
+        [
+          0.03757378287337565,
+          0.7901544076525125,
+          -0.6117550350490721
+        ],
+        [
+          0.07693427243941092,
+          0.608082999405266,
+          0.7901368131902942
+        ]
+      ],
+      "generation": 80,
+      "sensor_frame": "sensor1",
+      "source_timestamp_sec": 1797886513.3440504,
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "2": {
+      "base_from_finger_at_bias": [
+        [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "calibrated_at_unix_sec": 1797886508.5400152,
+      "finger_frame": "middle",
+      "finger_from_sensor": [
+        [
+          0.9651714326927464,
+          0.0756355381511839,
+          -0.25044634332010507
+        ],
+        [
+          -0.010059367515995177,
+          0.9673181606882658,
+          0.2533661088777434
+        ],
+        [
+          0.26142477816574555,
+          -0.24202239849082396,
+          0.9343887006967387
+        ]
+      ],
+      "generation": 79,
+      "sensor_frame": "sensor2",
+      "source_timestamp_sec": 1797886508.5389733,
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "3": {
+      "base_from_finger_at_bias": [
+        [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "calibrated_at_unix_sec": 1797886505.2356834,
+      "finger_frame": "index",
+      "finger_from_sensor": [
+        [
+          0.9591422514668277,
+          -0.15631385538210346,
+          -0.23582222131666875
+        ],
+        [
+          0.23004421713453088,
+          0.9160916605670837,
+          0.32841395768512105
+        ],
+        [
+          0.16469911843754914,
+          -0.36924524107295753,
+          0.9146213163549535
+        ]
+      ],
+      "generation": 81,
+      "sensor_frame": "sensor3",
+      "source_timestamp_sec": 1797886505.2315056,
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "storage_layout_version": 5,
+  "task_trial_number": 9,
+  "participant_directory": "User000",
+  "session_metadata_file": "SessionMetadata/Session_20261221_150317_113638/session_metadata.json",
+  "session_metadata_base": "participant_directory",
+  "acquisition_counters_start": {
+    "invalid": {
+      "raw_thumb": 0,
+      "raw_index": 0,
+      "raw_middle": 0,
+      "force_thumb": 0,
+      "force_index": 0,
+      "force_middle": 0
+    },
+    "gaps": {
+      "raw_thumb": 0,
+      "raw_index": 0,
+      "raw_middle": 0,
+      "force_thumb": 51,
+      "force_index": 51,
+      "force_middle": 51
+    },
+    "pose_drops": 0
+  },
+  "finger_force_schema": {
+    "schema_version": 1,
+    "calibrated": true,
+    "bias_applied": true,
+    "coordinate_frame": "finger",
+    "fields": [
+      "source_timestamp_sec",
+      "Fx",
+      "Fy",
+      "Fz"
+    ],
+    "units": {
+      "force": "N",
+      "timestamp": "Unix seconds"
+    },
+    "timestamp_event": "acquisition host read completion",
+    "topics": {
+      "thumb": "/ERIE_Manipulation/force/force_s1_finger1",
+      "index": "/ERIE_Manipulation/force/force_s3_finger3",
+      "middle": "/ERIE_Manipulation/force/force_s2_finger2"
+    },
+    "sensors": {
+      "thumb": 1,
+      "index": 3,
+      "middle": 2
+    }
+  },
+  "raw_force_schema": {
+    "schema_version": 2,
+    "calibrated": true,
+    "bias_applied": false,
+    "coordinate_frame": "ati_sensor",
+    "fields": [
+      "source_timestamp_sec",
+      "Fx",
+      "Fy",
+      "Fz",
+      "Tx",
+      "Ty",
+      "Tz"
+    ],
+    "units": {
+      "force": "N",
+      "torque": "N\u00b7mm",
+      "timestamp": "Unix seconds"
+    },
+    "timestamp_event": "acquisition host read completion",
+    "topics": {
+      "thumb": "/ERIE_Manipulation/acquisition/wrench_s1_uncorrected",
+      "index": "/ERIE_Manipulation/acquisition/wrench_s3_uncorrected",
+      "middle": "/ERIE_Manipulation/acquisition/wrench_s2_uncorrected"
+    },
+    "sensors": {
+      "thumb": 1,
+      "index": 3,
+      "middle": 2
+    }
+  },
+  "pose_schema": {
+    "schema_version": 2,
+    "fields": [
+      "source_timestamp_sec",
+      "qx",
+      "qy",
+      "qz",
+      "qw",
+      "x",
+      "y",
+      "z"
+    ],
+    "reference_frame": "polhemus_base",
+    "quaternion_order": "xyzw",
+    "units": {
+      "position": "m",
+      "timestamp": "Unix seconds"
+    },
+    "frames": {
+      "s4_raw_object_pose.csv": "sensor4",
+      "s1_raw_thumb_pose.csv": "sensor1",
+      "s3_raw_index_pose.csv": "sensor3",
+      "s2_raw_middle_pose.csv": "sensor2"
+    }
+  },
+  "completed_cycles": 5,
+  "duration_sec": 13.632265492999068,
+  "manual_cycles": 0,
+  "object_release_count": 0,
+  "object_release_events": [],
+  "force_release_event_drops": 0,
+  "accumulated_angle_deg": -3.756347363669164,
+  "incremental_angle_continuous": true,
+  "notes": "",
+  "tracking_interruptions": 0,
+  "ft_interruptions": {
+    "thumb": 0,
+    "index": 0,
+    "middle": 0
+  },
+  "ft_stale_at_finish": {
+    "thumb": false,
+    "index": false,
+    "middle": false
+  },
+  "quality_issues": [],
+  "acquisition_counters_end": {
+    "invalid": {
+      "raw_thumb": 0,
+      "raw_index": 0,
+      "raw_middle": 0,
+      "force_thumb": 0,
+      "force_index": 0,
+      "force_middle": 0
+    },
+    "gaps": {
+      "raw_thumb": 0,
+      "raw_index": 0,
+      "raw_middle": 0,
+      "force_thumb": 51,
+      "force_index": 51,
+      "force_middle": 51
+    },
+    "pose_drops": 0
+  },
+  "result": "completed",
+  "finished_utc": "2026-12-21T20:55:44.318+00:00",
+  "recorded_counts": {
+    "thumb": 4922,
+    "index": 4533,
+    "middle": 4922
+  },
+  "raw_recorded_counts": {
+    "thumb": 4925,
+    "index": 4533,
+    "middle": 4925
+  },
+  "orientation_samples": 2035,
+  "pose_recorded_counts": {
+    "thumb": 2096,
+    "index": 2067,
+    "middle": 2087,
+    "sensor4": 2035
+  },
+  "writer_queue_overflows": 0,
+  "write_error": null
+}

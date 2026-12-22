@@ -45,9 +45,10 @@ class LabjackATINode(Node):
         )
         self.timer = self.create_timer(1.0 / self.publish_rate, self.timer_callback)
         self.get_logger().info(
-            f"LabJack targets {self.publish_rate:g} Hz from {GUI_CONFIG_FILE} "
-            "and publishes ATI force/torque without bias subtraction; "
-            "start the central force processor for bias and coordinate transforms."
+            f"LabJack targets {self.publish_rate:g} Hz from {GUI_CONFIG_FILE}. "
+            f"Driver scan rate: {self.ati_reader.scan_rate} Hz. "
+            "Publishing only the newest buffered ATI scan. "
+            "Start the central force processor for bias and coordinate transforms."
         )
 
     def timer_callback(self):

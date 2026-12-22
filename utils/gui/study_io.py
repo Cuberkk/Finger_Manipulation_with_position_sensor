@@ -143,13 +143,18 @@ def unique_directory(parent, stem):
     raise FileExistsError(f"Too many repeated folders for {stem}")
 
 
-def create_session(root, user, when):
-    """Reuse a participant root so repeated runs share their trial archive."""
+def participant_directory(root, user):
+    """Resolve a participant path without creating it during user selection."""
     identifier = validate_user(user)
     identifier = re.sub(r"^user(?=\d+$)", "", identifier, flags=re.IGNORECASE)
     if identifier.isdigit():
         identifier = str(int(identifier)).zfill(3)
-    path = Path(root) / f"User{identifier}"
+    return Path(root) / f"User{identifier}"
+
+
+def create_session(root, user, when):
+    """Reuse a participant root so repeated runs share their trial archive."""
+    path = participant_directory(root, user)
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -173,6 +178,25 @@ def _task_directory(session, trial):
 
 def _attempt_stem(reference):
     return "Practice" if reference == "Practice" else f"Trial{reference}"
+
+
+def active_trial_metadata(participant, trials):
+    """Find the latest active attempt for each assigned trial, excluding Archive."""
+    expected = {(_task_directory(participant, trial), _attempt_stem(trial_reference(trial))): trial
+                for trial in trials}
+    for parent in {directory for directory, _ in expected}:
+        if not parent.is_dir():
+            continue
+        latest = {}
+        for path in parent.iterdir():
+            stem, _, timestamp = path.name.partition("_")
+            trial = expected.get((parent, stem))
+            if (trial is not None and _ATTEMPT_TIMESTAMP.fullmatch(timestamp)
+                    and not path.is_symlink() and path.is_dir()):
+                if trial not in latest or path.name > latest[trial].name:
+                    latest[trial] = path
+        for trial, path in latest.items():
+            yield trial, path / "trial_metadata.json"
 
 
 def _unused_archive_path(parent, stem):
