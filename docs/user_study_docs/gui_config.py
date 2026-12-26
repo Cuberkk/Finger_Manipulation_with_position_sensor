@@ -77,7 +77,7 @@ SENSOR4_FROM_OBJECT = [
 # Rendering uses camera @ DISPLAY_INITIAL_ROTATION @ live_rotation about the model origin.
 # The mesh and task guides rotate together; axis error and accumulated angle are unchanged.
 # Use a proper 3 by 3 rotation matrix with literal numeric entries; identity adds no rotation.
-DISPlAY_ANGLE = -60.0
+DISPlAY_ANGLE = -20.0
 cos_angle = np.cos(np.radians(DISPlAY_ANGLE))
 sin_angle = np.sin(np.radians(DISPlAY_ANGLE))
 DISPLAY_INITIAL_ROTATION = [
