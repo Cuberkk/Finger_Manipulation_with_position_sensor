@@ -18,13 +18,14 @@ from collections import deque
 import numpy as np
 
 from utils.gui.force_history import ForceHistory, ForceHistorySample
-from utils.gui.force_release import total_force_magnitude
+from utils.gui.force_release import grip_observation
 from utils.gui.rest import DEFAULT_POSE_RATE_HZ
 from utils.gui.study_model import normalize_quaternion
 
 FINGERS = ("thumb", "index", "middle")
 SENSORS = {"thumb": 1, "index": 3, "middle": 2}
 POSE_FRAMES = {None: "sensor4", **{f: f"sensor{s}" for f, s in SENSORS.items()}}
+FINGER_BY_POSE_FRAME = {frame: finger for finger, frame in POSE_FRAMES.items()}
 POSE_FILES = {None: "s4_raw_object_pose.csv",
               **{f: f"s{s}_raw_{f}_pose.csv" for f, s in SENSORS.items()}}
 POSE_HEADER = ("source_timestamp_sec", "qx", "qy", "qz", "qw", "x", "y", "z")
@@ -310,6 +311,7 @@ class PoseSample:
     source_timestamp: float
     arrival: float
     position: tuple = (None, None, None)
+    grip_confirmed: bool | None = None
 
 
 class TrialWriter:
@@ -585,6 +587,7 @@ class ROSBridge:
             (kind, finger) for kind in ("raw", "force") for finger in FINGERS
         )
         self.pose = None
+        self._last_pose_stamps = {}
         self.finger_pose_arrivals = dict.fromkeys(FINGERS)
         self.poses = deque(maxlen=3000)
         self.pose_drops = 0
@@ -594,6 +597,8 @@ class ROSBridge:
         self._force_release_events = deque(maxlen=4096)
         self._force_release_drops = 0
         self._force_release_state = None
+        self._micro_gait_force_threshold_n = None
+        self._finger_contact_lost = False
         self._force_release_last_arrival = None
         self.error = None
         self.demo_axis = "x"
@@ -679,26 +684,33 @@ class ROSBridge:
             return
         fingers = {finger: {"value": self.values["force", finger],
                             "arrival": self.times["force", finger]} for finger in FINGERS}
-        force_sum = total_force_magnitude(fingers, arrival, max_age_sec=STALE_SEC)
-        if force_sum is None:
+        event = grip_observation(
+            fingers, arrival, max_age_sec=STALE_SEC,
+            release_force_threshold_n=self.release_force_threshold_n,
+            micro_gait_force_threshold_n=self._micro_gait_force_threshold_n)
+        if event is None:
             return
-        released = force_sum <= self.release_force_threshold_n
-        if released == self._force_release_state:
+        released = event["released"]
+        contact_lost = "low_force" in event
+        if released == self._force_release_state and contact_lost == self._finger_contact_lost:
             return
         self._force_release_state = released
+        self._finger_contact_lost = contact_lost
         # A callback can capture its receipt time before waiting for begin()'s
         # lock. Keep transitions ordered without changing sample/CSV timestamps.
         event_arrival = (arrival if self._force_release_last_arrival is None else
                          max(arrival, self._force_release_last_arrival))
         self._force_release_last_arrival = event_arrival
+        event["arrival"] = event_arrival
+        # Three callbacks can share a receipt time. A simultaneous full release
+        # supersedes the intermediate low force seen on the first finger.
+        if (released and self._force_release_events
+                and "low_force" in self._force_release_events[-1]
+                and self._force_release_events[-1]["arrival"] == event_arrival):
+            self._force_release_events.pop()
         if len(self._force_release_events) == self._force_release_events.maxlen:
             self._force_release_drops += 1
-        self._force_release_events.append({
-            "arrival": event_arrival,
-            "released": released,
-            "force_sum_magnitude_n": force_sum,
-            "source_timestamp_sec": max(item["value"][-1] for item in fingers.values()),
-        })
+        self._force_release_events.append(event)
 
     def drain_force_release_events(self):
         """Detach recorded force transitions and cumulative queue losses."""
@@ -731,23 +743,47 @@ class ROSBridge:
             self._force_release_events.clear()
             return updates
 
+    def _receive_tf(self, message, now_sec):
+        """Handle each direct Polhemus transform, including multiple updates in one message."""
+        for transform in message.transforms:
+            frame = transform.child_frame_id
+            if transform.header.frame_id != "polhemus_base" or frame not in FINGER_BY_POSE_FRAME:
+                continue
+            finger = FINGER_BY_POSE_FRAME[frame]
+            if self.sensor4_only and finger is not None:
+                continue
+            source = transform.header.stamp
+            stamp = source.sec + source.nanosec * 1e-9
+            if abs(now_sec - stamp) > STALE_SEC or stamp <= self._last_pose_stamps.get(finger, 0.0):
+                continue
+            rotation = transform.transform.rotation
+            translation = transform.transform.translation
+            if self.sample_pose((rotation.x, rotation.y, rotation.z, rotation.w), stamp,
+                                position=(translation.x, translation.y, translation.z), finger=finger):
+                self._last_pose_stamps[finger] = stamp
+
     def sample_pose(self, quaternion, source_timestamp, arrival=None, *, position=None, finger=None):
         arrival = time.monotonic() if arrival is None else arrival
         if finger not in POSE_FILES:
-            return
+            return False
         try:
             quaternion = tuple(normalize_quaternion(quaternion))
             if position is not None:
                 position = tuple(float(value) for value in position)
                 if len(position) != 3 or not all(math.isfinite(value) for value in position):
-                    return
+                    return False
             if not math.isfinite(source_timestamp):
-                return
+                return False
         except (ValueError, TypeError, OverflowError):
-            return
-        sample = PoseSample(quaternion, float(source_timestamp), arrival,
-                            (None, None, None) if position is None else position)
+            return False
         with self.lock:
+            # A later force snapshot cannot establish grip for an earlier queued pose.
+            grip_confirmed = None
+            if finger is None and self.writer and not self.sensor4_only:
+                grip_confirmed = self._force_release_state is False and not self._finger_contact_lost and all(
+                    0 <= arrival - self.times["force", name] <= STALE_SEC for name in FINGERS)
+            sample = PoseSample(quaternion, float(source_timestamp), arrival,
+                                (None, None, None) if position is None else position, grip_confirmed)
             if finger is None:
                 self.pose = sample
                 if len(self.poses) == self.poses.maxlen:
@@ -756,8 +792,11 @@ class ROSBridge:
             elif position is not None:
                 self.finger_pose_arrivals[finger] = arrival
             if self.writer:
-                if self.writer.add("pose", finger, (sample.source_timestamp, *quaternion, *sample.position)) and not self.demo:
-                    self._track_timing_locked(f"pose_{finger or 'sensor4'}", sample.source_timestamp)
+                accepted = self.writer.add("pose", finger, (sample.source_timestamp, *quaternion, *sample.position))
+                stream = f"pose_{finger or 'sensor4'}"
+                if accepted and stream in self.stream_timing:
+                    self._track_timing_locked(stream, sample.source_timestamp)
+        return True
 
     def snapshot(self):
         with self.lock:
@@ -1127,13 +1166,15 @@ class ROSBridge:
             return {"invalid": {f"{k[0]}_{k[1]}": v for k, v in self.invalid.items()},
                     "gaps": {f"{k[0]}_{k[1]}": v for k, v in self.gaps.items()}, "pose_drops": self.pose_drops}
 
-    def begin(self, writer, axis, *, neutral_deg=5.0, alignment=None, baseline=None, expected_bias=None):
+    def begin(self, writer, axis, *, neutral_deg=5.0, alignment=None, baseline=None, expected_bias=None,
+              micro_gait_force_threshold_n=None):
         """Begin recording, with demo poses expressed using the real trial frames.
 
         alignment maps object/mesh axes to sensor4 axes; baseline is the sensor4 xyzw
         quaternion captured at trial start. Omitted frames retain the original
         identity-frame demo behavior. expected_bias binds a live writer to the
         offsets captured in its startup files, checked under the callback lock.
+        A per-finger threshold enables contact checks for this recording only.
         """
         neutral_deg = float(neutral_deg)
         if not math.isfinite(neutral_deg) or neutral_deg < 0:
@@ -1160,17 +1201,20 @@ class ROSBridge:
                                for field in ("processor_id", "generation", "request_id", "biases", "finger_frames"))):
                     raise ValueError("Force bias or finger frame calibration changed before recording started; retry to capture the current offsets.")
             self.poses.clear()
-            if not self.demo:
-                names = [f"{kind}_{finger}" for kind, finger in self.values]
-                names.extend(f"pose_{finger or 'sensor4'}" for finger in POSE_FILES)
+            if not self.demo or self.sensor4_only:
+                names = ["pose_sensor4"]
+                if not self.sensor4_only:
+                    names.extend(f"{kind}_{finger}" for kind, finger in self.values)
+                    names.extend(f"pose_{finger}" for finger in FINGERS)
                 self.stream_timing = {
                     name: {"count": 0, "first_source_timestamp_sec": None, "last_source_timestamp_sec": None,
                            "max_source_gap_sec": 0.0, "nonincreasing_count": 0}
                     for name in names
                 }
-                for finger in FINGERS:
-                    self.stream_timing[f"raw_{finger}"].update(
-                        min_receipt_minus_source_sec=None, max_receipt_minus_source_sec=None)
+                if not self.sensor4_only:
+                    for finger in FINGERS:
+                        self.stream_timing[f"raw_{finger}"].update(
+                            min_receipt_minus_source_sec=None, max_receipt_minus_source_sec=None)
                 # The GUI enqueues the neutral Sensor 4 row before attaching the bridge.
                 stamp = getattr(writer, "metadata", {}).get("baseline_source_timestamp_sec")
                 if isinstance(stamp, (float, int)):
@@ -1179,6 +1223,8 @@ class ROSBridge:
             self._force_release_events.clear()
             self._force_release_drops = 0
             self._force_release_state = None
+            self._micro_gait_force_threshold_n = micro_gait_force_threshold_n
+            self._finger_contact_lost = False
             self._force_release_last_arrival = None
             self._observe_force_release_locked(time.monotonic())
             self.demo_axis = axis
@@ -1251,12 +1297,11 @@ class ROSBridge:
         external_shutdown = ()
         try:
             import rclpy
-            import tf2_ros
             from rclpy.context import Context
             from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
             from rclpy.node import Node
             from rclpy.signals import SignalHandlerOptions
-            from rclpy.time import Time
+            from tf2_msgs.msg import TFMessage
             external_shutdown = (ExternalShutdownException,)
             context = Context()
             # The main GUI owns SIGINT/SIGTERM so it can save the active trial
@@ -1281,28 +1326,11 @@ class ROSBridge:
                 bias_client = node.create_client(Trigger, FORCE_BIAS_SERVICE)
                 frame_clients = {finger: node.create_client(Trigger, service)
                                  for finger, service in FINGER_FRAME_BIAS_SERVICES.items()}
-            buffer = tf2_ros.Buffer()
-            listener = tf2_ros.TransformListener(buffer, node, spin_thread=False)
-            last_stamps = {}
-            frames = {None: "sensor4"} if self.sensor4_only else POSE_FRAMES
 
-            def receive_pose():
-                now = node.get_clock().now().nanoseconds * 1e-9
-                for finger, frame in frames.items():
-                    try:
-                        transform = buffer.lookup_transform("polhemus_base", frame, Time())
-                        stamp = transform.header.stamp.sec + transform.header.stamp.nanosec * 1e-9
-                        if stamp == last_stamps.get(finger) or abs(now - stamp) > STALE_SEC:
-                            continue
-                        rotation = transform.transform.rotation
-                        translation = transform.transform.translation
-                        self.sample_pose((rotation.x, rotation.y, rotation.z, rotation.w), stamp,
-                                         position=(translation.x, translation.y, translation.z), finger=finger)
-                        last_stamps[finger] = stamp
-                    except tf2_ros.TransformException:
-                        continue
+            def receive_tf(message):
+                self._receive_tf(message, node.get_clock().now().nanoseconds * 1e-9)
 
-            timer = node.create_timer(1.0 / self.pose_rate, receive_pose)
+            subscriptions.append(node.create_subscription(TFMessage, "/tf", receive_tf, 1000))
             self.events.put(("info", "Sensor 4 test: waiting for live sensor4 TF; ATI is disabled."
                              if self.sensor4_only else
                              "ROS connected. Waiting for all four sensor poses and finger-frame force streams."))

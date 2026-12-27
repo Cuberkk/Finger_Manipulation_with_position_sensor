@@ -79,6 +79,9 @@ the angle and dashed line during the first practice when they become visible.
 > around zero is the neutral zone. Turn beyond that zone on each side. You
 > don't need to pause at either end.
 >
+> For roll, pitch and yaw, keep all three fingertips on the object throughout
+> the cycle. During finger gaiting, you'll lift and move one fingertip at a time.
+>
 > When the black dashed line appears, it shows the axis you're actually turning
 > around. Try to keep it lined up with the solid arrow. The counter shows your
 > progress toward the end of the trial.
@@ -90,7 +93,7 @@ If needed, repeat the demonstration. Explain the two countdowns once.
 > When you see “Pick up the object,” you'll have 10 seconds to pick it up and
 > find a comfortable starting position. Choose one that lets you turn in both
 > directions. When you see “Hold the object at neutral,” hold it still for
-> 5 seconds. The position at the end of that countdown becomes your neutral
+> 3 seconds. The position at the end of that countdown becomes your neutral
 > for this trial. Wait for the rotation prompt before you start turning.
 
 ## 5. Run each object block
@@ -168,22 +171,31 @@ the upcoming trial during the break.
 
 Use the matching prompt only when needed.
 
-**Cycle not counted**
+**Cycle not counted because of axis error**
 
 > That cycle didn't count. Start again from neutral and turn either way
 > first. Keep the dashed line close to the solid arrow.
 
+**Finger lost contact during roll, pitch or yaw**
+
+> That cycle didn't count. Please put the object down and take all three
+> fingers off it. Wait for the screen to say “Object released” before you
+> pick it up again. Keep all three fingertips in contact as you turn.
+
 **Object released**
 
-> When you're ready, pick the object back up. Return to the same neutral
-> position and begin a new cycle. The cycles you've finished still count.
+> When you're ready, pick the object back up. Use the first 5 seconds to
+> adjust your grip and find a comfortable starting position. When the next
+> countdown begins, hold still for 3 seconds. That's your new neutral.
+> Then start a full cycle in either direction. Your completed cycles still count.
 
 **Tracking lost**
 
 > Please pause and hold the object still if you can. I'll let you know when
 > tracking is back.
 
-Once tracking recovers, point out the new neutral.
+If a neutral countdown restarts, wait for it to finish before giving the next
+prompt. Otherwise, point out the new neutral as soon as tracking recovers.
 
 > Tracking is back. This is your new neutral. Start a fresh cycle from here
 > in either direction. Your completed cycles still count.

@@ -481,7 +481,7 @@ Default data and calibration paths are resolved from the repository location, in
 
 See the [startup commands](#launch-before-the-live-gui) for live mode or [Demo GUI](#demo-gui) for simulation.
 
-The GUI opens separate researcher and participant windows. Demo mode runs with Tkinter and NumPy on a graphical desktop, generates simulated force/torque and tracking data, and saves it under `User_Study_Data/demo/` by default. Live mode uses the central processor's output and the Polhemus TF stream. The GUI records its own data; the standalone recorders are not needed for this workflow.
+The GUI opens separate researcher and participant windows. Demo mode runs with Tkinter, NumPy and Pillow on a graphical desktop, generates simulated force/torque and tracking data, and saves it under `User_Study_Data/demo/` by default. Live mode uses the central processor's output and the Polhemus TF stream. The GUI records its own data. The standalone recorders are optional for this workflow.
 
 In **demo mode**, the advisor has a **DEMO · DATA SAVING** row directly below the User ID / Trial controls at the top. Its **Save data (CSV + metadata)** checkbox is checked by default. Uncheck it to test the complete workflow without creating session folders, CSV files, or metadata files. The choice applies to the next practice or measured trial and is locked during preparation, measurement, and saving; it can be changed during rest. The interface labels demo trials with recording disabled as **DEMO PREVIEW**. Live practice and measured trials always record data. Restart the GUI after updating the code, using `python -m utils.gui.study_gui --demo`, to load the current interface.
 
@@ -511,8 +511,8 @@ neutral. The measured angle returns to zero while **completed cycles are
 retained**. The digital twin keeps its pickup display reference. The unfinished
 cycle starts again from the new neutral. The same
 practice recording and timer continue. This control is available in live and demo
-practice, including finger gaiting; it is disabled during preparation,
-measured trials, and while tracking is unavailable. Recorded practices
+practice, including finger gaiting. It is disabled during preparation,
+measured trials, tracking loss and the mandatory recalibration after a release. Recorded practices
 retain the original baseline in metadata and append each reset to `neutral_reset_events`,
 with a `neutral_reset` marker in `rotation_progress.csv`.
 
@@ -532,16 +532,47 @@ Demo previews restart without creating archive folders or files.
 
 ### Cycle Quality
 
-Rotation practice and measured trials count only successful cycles toward the
-configured target, which defaults to 20. Edit these quality settings in
-[gui_config.py](docs/user_study_docs/gui_config.py) and restart the GUI:
+Only successful cycles count toward the practice or formal trial target.
+Edit [gui_config.py](docs/user_study_docs/gui_config.py) and restart the GUI
+to change the quality thresholds.
+
+#### Finger contact during Roll, Pitch and Yaw
+
+Keep the thumb, index finger and middle finger on the object throughout each
+cycle. The GUI computes each finger's `F_total = sqrt(Fx² + Fy² + Fz²)` from
+the bias-corrected force components. While the object is held, one valid
+sample at or below `MICRO_GAIT_FORCE_THRESHOLD_N` (default **0.10 N per finger**)
+immediately fails the current cycle. This check uses fresh readings from all
+three fingers and catches brief contact losses between screen updates.
+Finger gaiting allows individual fingers to lift. Sensor 4-only tests have no
+force input. Both skip this check.
+
+After a contact loss, **set the object down, release it fully, then pick it up
+again**. Restoring pressure with just the lifted finger leaves counting paused.
+Automatic counting, **Cycle +1** and practice **Reset neutral** stay disabled
+until the [release and pickup sequence](#object-release) finishes. Recording
+continues and earlier successful cycles remain credited.
+
+While the GUI waits for release, `rotation_progress.csv` uses the phase
+`awaiting_release`. The failed attempt in `trial_metadata.json` has
+`failure_reason` set to `micro_finger_gaiting`. Its `low_force` entry records
+the finger, force in newtons and force source timestamp. The attempt ends at
+the last pose received before contact loss. This can be the starting pose if
+the finger lifts before the next pose arrives. The elapsed end time records
+when the force event arrived. Each trial's `rotation_cycle_quality` records
+`micro_gait_enabled` and `micro_gait_force_threshold_n`.
+
+#### Axial error
+
+The current configuration uses 45° and 40%. The following example uses the
+fallback thresholds for older configurations.
 
 ```python
 AXIAL_ERROR_THRESHOLD_DEG = 30.0
 AXIAL_ERROR_MAX_EXCEEDANCE_RATIO = 0.20  # 20 percent
 ```
 
-A completed cycle fails when more than 20% of its valid axial-error samples are
+In this example, a cycle fails when more than 20% of its valid axial-error samples are
 strictly above 30°. Exactly 30° is within the angle threshold, and exactly 20%
 passes. The angle threshold accepts 0–90°; the ratio accepts 0–1. The denominator
 contains only samples with a defined axial error; low-motion, unavailable, and
@@ -555,7 +586,7 @@ object release, and practice neutral resets discard unfinished cycle statistics.
 Automatically counted finger-gaiting cycles use this rule too. Manual **+1**
 credits do not use this rule.
 
-Failed cycles leave recording active and all force, orientation, progress, and
+Axial-error failures leave recording active and all force, orientation, progress, and
 axial-error CSV streams continue. The participant window displays "Cycle not
 counted" with the off-axis angle threshold, measured sample percentage, allowed
 percentage, and a prompt to try again. This reason remains until the next
@@ -564,7 +595,7 @@ successful cycle; in live mode, tracking-loss and object-release warnings take p
 with phase `cycle_failed`. At save time, `trial_metadata.json` includes
 `failed_cycles` with each failed cycle's source and trial-elapsed start/end
 timestamps, valid/exceeding sample counts, and exceedance ratio. `cycle_results`
-retains every completed automatic attempt, `attempted_cycles` includes automatic
+retains automatic attempts including early contact failures, `attempted_cycles` includes automatic
 attempts and manual credits, and `completed_cycles` includes successful automatic
 cycles and manual credits. `manual_cycles` records the number of **+1** credits.
 The applied thresholds and sample policy are saved under `rotation_cycle_quality`
@@ -576,18 +607,21 @@ The participant window has a white background and displays trial/task informatio
 
 With the participant window focused, press **Space** to start the selected trial once its start requirements are met. After completing the configured number of cycles and saving the data, the participant automatically enters a rest period. In either mode, press **Space** during rest to skip its remainder; the next preparation countdown starts only when its requirements, including new advisor Force bias and all three finger frame biases for a live practice or measured trial, are satisfied. When rest finishes naturally, press **Space** when ready to proceed. If Force bias is still required, the participant display asks them to wait for the researcher. Every start first shows **Pick up the object**, then **Hold the object at neutral**, each with a circular countdown. Their durations come from `PICKUP_SEC` and `HOLD_NEUTRAL_SEC` in `gui_config.py`, defaulting to **10 seconds** and **5 seconds**. A fresh orientation baseline is captured only after both stages finish; pickup motion contributes no trial data. This applies to practice and measured trials, using either Space or the advisor's Start button. The advisor can cancel preparation during either stage. In live mode, Space is ignored during preparation, recording, and saving; holding Space does not submit repeated requests. Early stops and save errors require the researcher to select or restart a trial. After the last trial, the participant sees a completion message.
 
-Edit these preparation settings in [gui_config.py](docs/user_study_docs/gui_config.py)
-and restart the GUI to apply them:
+The current [gui_config.py](docs/user_study_docs/gui_config.py) uses these
+preparation times. Restart the GUI after editing them.
 
 ```python
 PICKUP_SEC = 10
-HOLD_NEUTRAL_SEC = 5
+REGRASP_SEC = 5
+HOLD_NEUTRAL_SEC = 3
 ```
 
-Both values are finite positive numbers in **seconds**; fractional seconds round
-up to whole seconds. Older configuration files without these settings retain the
-10-second pickup and 5-second neutral defaults. Session and trial metadata record
-the applied durations under `preparation_seconds`.
+All three durations are positive and finite, in seconds. Fractional values round
+up to whole seconds. Older files without a neutral hold setting use 5 seconds.
+`PICKUP_SEC` applies at trial start and `REGRASP_SEC` applies after a release
+during recording. Both lead into the same neutral hold. Session and trial
+metadata record the initial durations under `preparation_seconds` and the time
+to adjust the grip under `regrasp_sec`.
 
 During pickup and neutral preparation, the countdown appears in the upper-right
 corner beside the live digital twin. The twin follows fresh Sensor 4 orientation relative to a display
@@ -614,6 +648,18 @@ Set rest durations in seconds in [gui_config.py](docs/user_study_docs/gui_config
 
 There is no rest before the first trial or after the last. Each current schedule includes 8 practice breaks, 78 formal breaks and one object change, totaling **99 minutes** if all breaks run in full.
 
+During rest, the participant sees the next trial's movement demonstration on
+the left, below the trial details, and the circular countdown on the right.
+The animation follows the next scheduled task and object size, including
+when resuming a session. It loops at the GIF's original speed until the
+participant leaves the rest screen. Roll, Pitch and Yaw use their individual
+GIFs in [50mm](docs/images/50mm/) and [80mm_demo](docs/images/80mm_demo/).
+Finger gaiting uses the cropped demonstrations with finger movements for
+[50 mm](docs/images/50mm/50mm_gaiting_with_fingers_cropped.gif) and
+[80 mm](docs/images/80mm_demo/80mm_gaiting_with_fingers_cropped.gif).
+If a cropped file is missing, the GUI uses the corresponding original with
+fingers. An unavailable demonstration leaves the rest timer running.
+
 The circular timer shows the remaining whole seconds. When it reaches zero, the participant sees the Space prompt once the next trial's start requirements are met. Advisor trial-start and navigation controls wait until rest ends or the participant skips it with Space. Ctrl+C still saves and closes normally.
 
 Restart the GUI after edits. Zero skips the corresponding rest and fractional seconds round up. The GUI also accepts a separate file through `--gui-config PATH` or its alias `--rest-config PATH`. For older files, the GUI reads `tasks` as `practice_trial_rest` and `trials` as `formal_trial_rest`. Use one naming scheme per file. Session metadata records the loaded configuration and durations.
@@ -638,29 +684,42 @@ Crossing neutral between adjacent valid angle samples also counts even if neithe
 
 ### Object Release
 
-During practice and measured rotation trials, putting the object down cancels
-only the **unfinished cycle**. Release is detected when
+During practice and measured trials, a full release cancels any unfinished
+cycle. A cycle that already failed for contact loss stays recorded as one
+failure. The GUI detects full release when
 `norm(F_thumb) + norm(F_index) + norm(F_middle) <= RELEASE_FORCE_THRESHOLD_N`,
 using all three fresh, bias-corrected finger-force vectors. The default threshold
 is **0.5 N in total**; edit `RELEASE_FORCE_THRESHOLD_N` in `gui_config.py` and
 restart the GUI to adjust it. Opposing force vectors cannot cancel in this sum.
 Missing or stale force data is not treated as zero load or as a confirmed pickup.
 
-While released, cycle progression pauses and completed cycles remain unchanged.
-Orientation tracking and data recording continue. Picking the object up resumes
-counting with the **original trial neutral and angle reference**, requiring a
-complete cycle through that neutral; release never recalibrates the neutral or
-re-zeros the angle. Genuine tracking interruptions still follow the separate
-tracking-loss policy above. Automatic finger-gaiting cycles use this release rule.
-Manual **+1** credits are not subject to it.
+**Each pickup after a release starts two countdowns.** The total force must
+rise above the release threshold. Roll, Pitch and Yaw also require all three
+fingers above the individual contact threshold. The participant gets
+**5 seconds to adjust their grip** (`REGRASP_SEC`), then holds the object
+still at neutral for **3 seconds** in the current configuration
+(`HOLD_NEUTRAL_SEC`). The first valid Sensor 4 pose
+at or after the second countdown ends sets the new zero for the cycle angle.
+Start a full cycle from that position. Releasing again restarts both countdowns
+on the next pickup. A tracking or force interruption during calibration
+requires a new full neutral hold once the signals recover.
+
+Automatic counting, manual **Cycle +1** and practice **Reset neutral** stay
+disabled from release until calibration finishes. This includes finger gaiting.
+Completed cycles, the trial timer, the digital twin's display reference and
+the accumulated angle are preserved. All data streams continue recording.
 
 Force callbacks retain release/pickup transitions independently of GUI redraws.
 The GUI processes them together with poses in receipt-time order, so a cycle
-completed before release remains counted. `rotation_progress.csv` uses phase
-`object_released` during excluded motion. Trial metadata records the threshold
-and neutral policy in `rotation_release_detection`, plus `object_release_count`
-and `object_release_events`. A force-transition queue overflow is reported for
-review rather than silently contributing uncertain motion to a cycle.
+completed before release remains counted. `rotation_progress.csv` marks released
+motion as `object_released`, grip adjustment as `object_pickup`, the hold as
+`neutral_calibration` and the capture as `neutral_reset`. Trial metadata keeps
+the initial `baseline_xyzw` and records
+each new baseline in `neutral_reset_events` with reason `object_pickup` or
+`practice_reset`. It also stores the threshold, both durations and policy in
+`rotation_release_detection`, plus `object_release_count` and
+`object_release_events`. A force-transition queue overflow is flagged for review
+and requires a confirmed pickup and neutral calibration before counting resumes.
 
 ### Advisor Display and Force Waveforms
 
@@ -725,7 +784,7 @@ python -m utils.gui.glb_prepare docs/mesh_sources/50mm.glb utils/object_meshes/5
 python -m utils.gui.glb_prepare docs/mesh_sources/80mm.glb utils/object_meshes/80mm.glb --overwrite
 ```
 
-The preparation command saves one final GLB and preserves its source. Preparing dense models requires VTK, available in the system Python environment on this workstation. VTK is only needed for preparation; the GUI uses Tkinter, NumPy, and Python's standard library at runtime. The current loader supports uncompressed GLB geometry with flat material colors. The previous display STLs are archived under `docs/mesh_sources/legacy_display/`; standalone STL loading and the `utils.gui.mesh_repair` preparation command remain available for legacy models.
+The preparation command saves one final GLB and preserves its source. Preparing dense models requires VTK, available in the system Python environment on this workstation. VTK is only needed for preparation. The GUI uses Tkinter, NumPy and Pillow at runtime. The current loader supports uncompressed GLB geometry with flat material colors. The previous display STLs are archived under `docs/mesh_sources/legacy_display/`. Standalone STL loading and the `utils.gui.mesh_repair` preparation command remain available for legacy models.
 
 The visible target-axis arrow starts at the model's original scene `(0, 0, 0)`, and orientation rotates around this same origin. Camera framing uses a separate display offset; it does not replace the model origin with its bounding-box center. GLB metre coordinates are converted to millimetres while preserving the exported XYZ orientation. Only the highlighted target-axis arrow and label are shown, together with the origin marker and curved rotation cue. Trial metadata records the actual model path and its origin.
 
@@ -800,6 +859,7 @@ LABJACK_SAMPLE_RATE_HZ = 350.0
 TF_WAIT_TOLERANCE_MS = 500.0
 POSE_RATE_HZ = 200.0
 RELEASE_FORCE_THRESHOLD_N = 0.5
+MICRO_GAIT_FORCE_THRESHOLD_N = 0.10
 FORCE_LIMIT_N = 10.0
 TORQUE_LIMIT_NMM = 100.0
 ```
@@ -807,12 +867,14 @@ TORQUE_LIMIT_NMM = 100.0
 Each chart limit is a finite positive number. A force limit of `10.0` displays
 both +5 N and −5 N as half-length bars, colored red and blue respectively.
 Restart the GUI to apply chart or study-setting changes.
-`POSE_RATE_HZ` is a finite positive target for polling the latest TF of all four
-Polhemus sensors; its default is 200 Hz. The GUI uses this rate for pose recording
-and the simulated demo, and computes axial error from each queued Sensor 4 pose.
-Incoming TF updates and ROS scheduling determine the achieved live rate;
-duplicate and stale TF samples are skipped. Session and trial metadata record
-the target under `configured_pose_rate_hz`.
+`POSE_RATE_HZ` sets the fully simulated demo's update target (default 200 Hz).
+Live trials and live Sensor 4 tests subscribe directly to `/tf`. The GUI processes
+each valid `polhemus_base` → `sensor1` through `sensor4` transform as it arrives,
+independently of display refresh. The GUI computes axial error from queued
+Sensor 4 poses. The ATI processor has its own TF buffer for source-time force
+transforms. Session and trial metadata set `pose_acquisition_mode` to
+`tf_subscription` and `configured_pose_rate_hz` to `null` for live tracking.
+Fully simulated sessions use `simulated` and the configured demo rate.
 Restart the NI-DAQ or LabJack publisher to apply its changed sampling/publication
 rate. Each acquisition computer reads its own repository copy of `gui_config.py`.
 Restart `ATI_processing_node` to apply a changed TF tolerance. Its default is
@@ -864,8 +926,9 @@ Axis error is unavailable when the inter-sample rotation is below 0.05°, matchi
 Trial metadata retains `cycle_detection: "direction_sequence"`, the direction-zone
 definition and the applied quality thresholds. New recordings store
 `cycle_sequence` as `["neutral", "first_direction", "neutral", "opposite_direction", "neutral"]`.
-For each completed automatic attempt, including a failed one,
-`cycle_results[].first_direction` records `"positive"` or `"negative"`.
+For each automatic attempt, `cycle_results[].first_direction` records
+`"positive"` or `"negative"`. It is `null` if contact loss ends an attempt
+before the first exit from neutral.
 Older recordings store a fixed positive-first sequence in `cycle_sequence`
 and may lack the per-attempt field.
 
@@ -966,7 +1029,12 @@ Positions are in metres relative to `polhemus_base`; quaternions use ROS
 These are the tracked sensor poses, without finger-frame bias, object mounting
 rotation, neutral subtraction, or a shift to the object's centre. Each stream
 keeps its own TF source timestamps, so rows across files need not align.
-Duplicate or stale TF samples are skipped independently for each sensor.
+The recorder skips duplicate or decreasing timestamps per sensor, invalid poses,
+and TF timestamps more than 0.5 seconds away from the ROS clock.
+For each live stream, `trial_metadata.json` reports `stream_timing` → stream name
+→ `rate_hz` as the number of intervals divided by the elapsed source time.
+The pose stream names are `pose_thumb`, `pose_middle`, `pose_index` and
+`pose_sensor4`. A missing or insufficient stream has a null rate.
 Unavailable sensors leave their CSVs with headers only; no poses are fabricated.
 The fully simulated demo generates positions and orientations for all four sensors.
 Sensor 4 testing records only Sensor 4 and leaves the three finger-pose files empty.

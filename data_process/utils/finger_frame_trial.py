@@ -66,6 +66,16 @@ def _read_axis_error(path, baseline):
     return np.asarray(samples, dtype=float).reshape(-1, 2)
 
 
+def cycle_source_interval(cycle):
+    """A finger can lose contact between the arming pose and the next pose."""
+    start, end = cycle["start_source_timestamp_sec"], cycle["end_source_timestamp_sec"]
+    instant_loss = (start == end and cycle["failed"]
+                    and cycle.get("failure_reason") == "micro_finger_gaiting")
+    if not np.isfinite([start, end]).all() or (end <= start and not instant_loss):
+        raise ValueError(f"Invalid cycle interval ({start}, {end})")
+    return start, end
+
+
 def _shade_cycles(axes, cycles, baseline):
     band = axes[0]
     band.set_axis_off()
@@ -75,10 +85,8 @@ def _shade_cycles(axes, cycles, baseline):
                   ha="center", va="center")
         return
     for cycle in cycles:
-        start = cycle["start_source_timestamp_sec"] - baseline
-        end = cycle["end_source_timestamp_sec"] - baseline
-        if not np.isfinite([start, end]).all() or end <= start:
-            raise ValueError(f"Invalid interval for attempt {cycle['attempt_number']}")
+        start, end = cycle_source_interval(cycle)
+        start, end = start - baseline, end - baseline
         failed = cycle["failed"]
         if failed:
             color = "#b6b6b6"
@@ -89,6 +97,9 @@ def _shade_cycles(axes, cycles, baseline):
             color = hsv_to_rgb(((0.57 + (number - 1) * 0.39) % 1, 0.52, 0.94))
             label = f"C{number}" if len(cycles) > 8 else f"Cycle {number}    {end - start:.2f} s"
         for ax in axes:
+            if start == end:
+                ax.axvline(start, color="#555555", linewidth=1, zorder=-2)
+                continue
             ax.axvspan(start, end, facecolor=color, alpha=0.46 if ax is band else 0.18,
                        edgecolor="#555555" if failed else "none", linewidth=0,
                        hatch="///" if failed else None, zorder=-2)

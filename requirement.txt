@@ -8,6 +8,9 @@ numpy
 scipy
 pandas
 
+# Participant rest-screen GIF playback
+Pillow
+
 # ATI sensor acquisition Python interfaces
 nidaqmx
 labjack-ljm

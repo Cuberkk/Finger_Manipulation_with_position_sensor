@@ -176,7 +176,7 @@ def audit(folder):
             tp, to = streams["pose_" + finger], streams["pose_sensor4"]
             valid = (t >= max(tp[0], to[0])) & (t <= min(tp[-1], to[-1]))
             require(valid.any(), f"No poses at {finger} force times")
-            # The bridge polls latest TF. Its interpolation can differ slightly from online TF.
+            # Replay interpolates the saved poses. Older trials sampled only the latest TF.
             times = t[valid]
             mapping = (Rotation.from_matrix(calibration) * poses[finger](times).inv()
                        * poses["sensor4"](times) * Rotation.from_matrix(frame["sensor4_from_ati_rotation"]))

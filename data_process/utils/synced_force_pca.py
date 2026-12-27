@@ -9,7 +9,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.ticker import MaxNLocator, PercentFormatter
 
-from data_process.utils.finger_frame_trial import FONT, _shade_cycles
+from data_process.utils.finger_frame_trial import FONT, _shade_cycles, cycle_source_interval
 from data_process.utils.sync_finger_forces import SYNC_DIR, SYNC_HEADER
 from utils.gui.study_io import participant_directories, participant_directory
 from utils.paths import STUDY_DATA_DIR
@@ -20,9 +20,9 @@ def successful_cycle_mask(stamps, cycles):
     keep = np.zeros(len(stamps), dtype=bool)
     previous_end = None
     for cycle in cycles:
-        start, end = cycle["start_source_timestamp_sec"], cycle["end_source_timestamp_sec"]
-        if not np.isfinite([start, end]).all() or end <= start or (previous_end is not None and start < previous_end):
-            raise ValueError(f"Invalid or overlapping cycle interval ({start}, {end})")
+        start, end = cycle_source_interval(cycle)
+        if previous_end is not None and start < previous_end:
+            raise ValueError(f"Overlapping cycle interval ({start}, {end})")
         if not cycle["failed"]:
             first = np.searchsorted(stamps, start, side="right" if start == previous_end else "left")
             keep[first:np.searchsorted(stamps, end, side="right")] = True

@@ -18,7 +18,8 @@ _LEGACY_REST_NAMES = {"trials": "formal_trial_rest", "tasks": "practice_trial_re
 _STUDY_SETTINGS = ("SENSOR4_FROM_OBJECT",)
 _OPTIONAL_SETTINGS = ("TF_WAIT_TOLERANCE_MS", "FORCE_LIMIT_N", "TORQUE_LIMIT_NMM",
                       "NIDAQ_SAMPLE_RATE_HZ", "LABJACK_SAMPLE_RATE_HZ", "POSE_RATE_HZ",
-                      "RELEASE_FORCE_THRESHOLD_N", "PICKUP_SEC", "HOLD_NEUTRAL_SEC",
+                      "RELEASE_FORCE_THRESHOLD_N", "MICRO_GAIT_FORCE_THRESHOLD_N",
+                      "PICKUP_SEC", "REGRASP_SEC", "HOLD_NEUTRAL_SEC",
                       "AXIAL_ERROR_THRESHOLD_DEG", "AXIAL_ERROR_MAX_EXCEEDANCE_RATIO",
                       "DEMO_SENSOR4_ONLY", "formal_target_cycles", "training_target_cycles",
                       "DISPLAY_INITIAL_ROTATION", "FINGER_FRAME_BIAS_BASE_FROM_FINGER",
@@ -31,7 +32,9 @@ DEFAULT_NIDAQ_SAMPLE_RATE_HZ = 350.0
 DEFAULT_LABJACK_SAMPLE_RATE_HZ = 350.0
 DEFAULT_POSE_RATE_HZ = 200.0
 DEFAULT_RELEASE_FORCE_THRESHOLD_N = 0.5
+DEFAULT_MICRO_GAIT_FORCE_THRESHOLD_N = 0.10
 DEFAULT_PICKUP_SEC = 10
+DEFAULT_REGRASP_SEC = 5
 DEFAULT_HOLD_NEUTRAL_SEC = 5
 DEFAULT_AXIAL_ERROR_THRESHOLD_DEG = 30.0
 DEFAULT_AXIAL_ERROR_MAX_EXCEEDANCE_RATIO = 0.20
@@ -103,6 +106,8 @@ class StudySettings:
         default_factory=lambda: np.array(DEFAULT_FINGER_FRAME_BIAS_BASE_FROM_FINGER))
     pose_rate_hz: float = DEFAULT_POSE_RATE_HZ
     object_from_sensor4: np.ndarray | None = None  # Homogeneous transform with translation in mm.
+    regrasp_sec: int = DEFAULT_REGRASP_SEC
+    micro_gait_force_threshold_n: float = DEFAULT_MICRO_GAIT_FORCE_THRESHOLD_N
 
 
 _ARITHMETIC = {ast.Add: operator.add, ast.Sub: operator.sub,
@@ -336,8 +341,13 @@ def load_study_settings(path: str | Path) -> StudySettings:
         release_force_threshold_n=_positive_setting(
             values.get("RELEASE_FORCE_THRESHOLD_N", DEFAULT_RELEASE_FORCE_THRESHOLD_N),
             "RELEASE_FORCE_THRESHOLD_N"),
+        micro_gait_force_threshold_n=_positive_setting(
+            values.get("MICRO_GAIT_FORCE_THRESHOLD_N", DEFAULT_MICRO_GAIT_FORCE_THRESHOLD_N),
+            "MICRO_GAIT_FORCE_THRESHOLD_N"),
         pickup_sec=math.ceil(_positive_setting(
             values.get("PICKUP_SEC", DEFAULT_PICKUP_SEC), "PICKUP_SEC")),
+        regrasp_sec=math.ceil(_positive_setting(
+            values.get("REGRASP_SEC", DEFAULT_REGRASP_SEC), "REGRASP_SEC")),
         hold_neutral_sec=math.ceil(_positive_setting(
             values.get("HOLD_NEUTRAL_SEC", DEFAULT_HOLD_NEUTRAL_SEC), "HOLD_NEUTRAL_SEC")),
         axial_error_threshold_deg=_bounded_setting(

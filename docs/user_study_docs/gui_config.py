@@ -18,18 +18,19 @@ practice_trial_rest = 120
 formal_trial_rest = 60
 objects = 300
 
-# Preparation durations in seconds, before every trial.
-# Use finite positive numbers; fractional seconds round up. Restart the GUI.
-PICKUP_SEC = 10
-HOLD_NEUTRAL_SEC = 5
+# Preparation durations in seconds. Use finite positive numbers.
+# Fractional seconds round up. Restart the GUI after edits.
+PICKUP_SEC = 10        # Initial pickup before recording.
+REGRASP_SEC = 5        # Time to adjust the grip after a release during recording.
+HOLD_NEUTRAL_SEC = 3   # Neutral calibration after either pickup period.
 
 # Hardware sampling and ROS publication targets, in Hz; finite positive numbers.
 # Each publisher reads its local copy at startup. Restart it after rate changes.
 NIDAQ_SAMPLE_RATE_HZ = 600.0
 LABJACK_SAMPLE_RATE_HZ = 360.0
 
-# GUI pose polling target for all four Polhemus sensors, in Hz; finite positive.
-# Restart the GUI after edits. Actual rates depend on incoming TF updates.
+# Fully simulated demo only. Live runs and Sensor 4 tests use every valid /tf update.
+# Set a finite positive demo rate in Hz and restart the GUI after edits.
 POSE_RATE_HZ = 200.0
 
 # Maximum ATI sample age while waiting for matching Polhemus TF, in milliseconds.
@@ -37,8 +38,13 @@ POSE_RATE_HZ = 200.0
 TF_WAIT_TOLERANCE_MS = 500.0
 
 # Cancel an unfinished rotation cycle when the sum of all three bias-corrected
-# finger-force magnitudes is at or below this value in N. Keep the original neutral.
+# finger-force magnitudes is at or below this value in N. Recalibrate after pickup.
 RELEASE_FORCE_THRESHOLD_N = 0.5
+
+# Roll, Pitch and Yaw only. Fail the current cycle if any one finger's
+# bias-corrected F_total (N) reaches this threshold or lower while gripping.
+# Require a full release and a new pickup before counting again.
+MICRO_GAIT_FORCE_THRESHOLD_N = 0.10
 
 # A completed rotation cycle fails when the fraction of valid axial-error
 # samples strictly above AXIAL_ERROR_THRESHOLD_DEG is strictly greater than

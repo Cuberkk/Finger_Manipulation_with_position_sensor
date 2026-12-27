@@ -25,11 +25,13 @@ from utils.paths import GUI_CONFIG_FILE, PROJECT_ROOT, STUDY_DATA_DIR
 from utils.gui.mesh_view import MeshView, mesh_asset_path
 from utils.gui.advisor_layout import AdvisorBody
 from utils.gui.force_visualization import ForceWaveformView
-from utils.gui.force_release import total_force_magnitude
+from utils.gui.force_release import grip_observation
 from utils.gui.responsive import ResponsiveFonts
 from utils.gui.rest import (
     DEFAULT_AXIAL_ERROR_MAX_EXCEEDANCE_RATIO, DEFAULT_AXIAL_ERROR_THRESHOLD_DEG,
-    DEFAULT_RELEASE_FORCE_THRESHOLD_N, RestCountdown, load_study_settings,
+    DEFAULT_HOLD_NEUTRAL_SEC, DEFAULT_MICRO_GAIT_FORCE_THRESHOLD_N, DEFAULT_REGRASP_SEC,
+    DEFAULT_RELEASE_FORCE_THRESHOLD_N,
+    RestCountdown, load_study_settings,
 )
 from utils.gui.rest_view import REST_TITLES, RestCountdownView
 from utils.gui.shutdown import ShutdownSignals
@@ -139,29 +141,34 @@ class StudyApplication:
         self.formal_target_cycles = settings.formal_target_cycles
         self.training_target_cycles = settings.training_target_cycles
         self.pickup_sec = settings.pickup_sec
+        self.regrasp_sec = settings.regrasp_sec
         self.hold_neutral_sec = settings.hold_neutral_sec
         self.preparation_sec = self.pickup_sec + self.hold_neutral_sec
         self.force_limit_n = settings.force_limit_n
         self.torque_limit_nmm = settings.torque_limit_nmm
         self.release_force_threshold_n = settings.release_force_threshold_n
+        self.micro_gait_force_threshold_n = settings.micro_gait_force_threshold_n
         self.axial_error_threshold_deg = settings.axial_error_threshold_deg
         self.axial_error_max_exceedance_ratio = settings.axial_error_max_exceedance_ratio
         self.display_initial_rotation = settings.display_initial_rotation.copy()
+        simulated_poses = args.demo and not self.sensor4_only
         self.gui_config_metadata = {
             "gui_config_file": str(args.rest_config),
             "display_initial_rotation": self.display_initial_rotation.tolist(),
             "formal_target_cycles": self.formal_target_cycles,
             "training_target_cycles": self.training_target_cycles,
             "sensor4_only": self.sensor4_only,
-            "orientation_source": "live_sensor4_tf" if not args.demo or self.sensor4_only else "simulated",
+            "orientation_source": "simulated" if simulated_poses else "live_sensor4_tf",
             "force_source": "disabled" if self.sensor4_only else "simulated" if args.demo else "live",
             "configured_tf_wait_tolerance_ms": settings.tf_wait_tolerance_ms,
-            "configured_pose_rate_hz": settings.pose_rate_hz,
+            "pose_acquisition_mode": "simulated" if simulated_poses else "tf_subscription",
+            "configured_pose_rate_hz": settings.pose_rate_hz if simulated_poses else None,
             "configured_nidaq_sample_rate_hz": settings.nidaq_sample_rate_hz,
             "configured_labjack_sample_rate_hz": settings.labjack_sample_rate_hz,
             "configured_object_from_sensor4_mm": (settings.object_from_sensor4.tolist()
                                                   if settings.object_from_sensor4 is not None else None),
             "release_force_threshold_n": settings.release_force_threshold_n,
+            "regrasp_sec": self.regrasp_sec,
             "rotation_cycle_quality": self._cycle_quality_metadata(),
             "preparation_seconds": {"pickup": self.pickup_sec, "hold_neutral": self.hold_neutral_sec},
             "advisor_chart_limits": {
@@ -273,6 +280,13 @@ class StudyApplication:
     def count(self):
         return self.counter.count
 
+    @property
+    def _micro_gait_threshold(self):
+        # Yaw and finger gaiting share the Z axis but have different contact rules.
+        if self.sensor4_only or self.trial.task not in ("roll", "pitch", "yaw"):
+            return None
+        return getattr(self, "micro_gait_force_threshold_n", DEFAULT_MICRO_GAIT_FORCE_THRESHOLD_N)
+
     def _cycle_quality_metadata(self):
         return {
             "axial_error_threshold_deg": getattr(
@@ -283,7 +297,14 @@ class StudyApplication:
             "failure_comparison": "error > angle threshold and exceedance ratio > maximum",
             "unavailable_error_policy": "exclude low-motion and unavailable errors from both counts",
             "no_valid_samples_policy": "ratio unavailable; does not fail the exceedance rule",
-            "boundary_policy": "first armed neutral to completing neutral; completion sample belongs to ending cycle",
+            "boundary_policy": (
+                "Armed neutral to completing neutral or last pose before finger contact loss. "
+                "The completion sample belongs to the ending cycle."),
+            "micro_gait_force_threshold_n": getattr(
+                self, "micro_gait_force_threshold_n", DEFAULT_MICRO_GAIT_FORCE_THRESHOLD_N),
+            "micro_gait_policy": (
+                "Roll, Pitch and Yaw force trials fail immediately if any finger force norm is at or below "
+                "the threshold while gripping. Require full release, pickup and neutral calibration."),
             "applies_to": "practice and measured rotation trials",
         }
 
@@ -514,7 +535,7 @@ class StudyApplication:
         self.mesh.pack(fill="both", expand=True, padx=30)
         self.rest_view = RestCountdownView(self.participant_body, bg=PARTICIPANT_BG)
         bottom = tk.Frame(p, bg=PARTICIPANT_BG, padx=36, pady=20)
-        bottom.pack(fill="x")
+        bottom.pack(side="bottom", fill="x", before=self.participant_body)
         self.part_axis = self.label(bottom, size=10, color="#9A6000", bg=PARTICIPANT_BG)
         self.part_axis.pack(side="left")
         self.part_user = self.label(bottom, size=12, color=INK, bg=PARTICIPANT_BG)
@@ -650,11 +671,26 @@ class StudyApplication:
                 return f"Pick up the object.{suffix}"
             return f"Hold the object at neutral.{suffix}"
         if self.state == "recording":
+            if getattr(self, "_waiting_for_release", False):
+                return ("Cycle not counted. A finger lost contact.\n"
+                        "Set the object down, release it fully, then pick it up again.")
             if self.trial.axis and getattr(self, "_force_released", False):
-                return "Object released. Pick it up and continue using the original neutral."
+                if self._micro_gait_threshold is not None:
+                    return "Object released. Pick it up with all three fingers when you're ready."
+                return "Object released. Pick it up when you're ready."
+            if self._needs_neutral:
+                if not tracking:
+                    return "Tracking lost · pause movement until tracking returns."
+                if now < self._regrasp_deadline:
+                    return "Pick up the object and adjust your grip."
+                if self._neutral_hold_start is None:
+                    if self._micro_gait_threshold is not None:
+                        return "Keep all three fingers on the object and hold still at neutral."
+                    return "Hold the object still. Waiting for sensor data to recalibrate neutral."
+                return "Hold still at your new neutral until the countdown ends."
             if tracking and self.trial.axis and self.counter.cycle_results:
                 result = self.counter.cycle_results[-1]
-                if result["failed"]:
+                if result["failure_reason"] == "axial_error":
                     return (
                         f"Cycle not counted: Axial Error exceeded {self.counter.axial_error_threshold_deg:g}° "
                         f"in {result['exceedance_ratio']:.1%} / {self.counter.axial_error_max_exceedance_ratio:.1%} of valid samples")
@@ -799,12 +835,39 @@ class StudyApplication:
         if hasattr(self, "start_button"):
             self.start_button.configure(text=f"Start trial  ·  {self.preparation_sec}s")
 
+    def _set_trial_labels(self, index, *, preview=False):
+        """Preview the next trial for the participant without changing the advisor's selection."""
+        trial = self.trials[index]
+        if trial.practice:
+            title = f"Practice · {trial.reference}"
+            trial_label = f"{trial.reference} · Practice"
+            task = "Practice"
+        else:
+            position = sum(not item.practice for item in self.trials[:index + 1])
+            title = f"Trial {position} / {self.total_trials}"
+            trial_label = f"{position} / {self.total_trials} · Ref {trial.reference}"
+            task_trials = [item for item in self.trials if not item.practice
+                           and item.diameter_mm == trial.diameter_mm and item.task == trial.task]
+            task = f"{task_trials.index(trial) + 1} / {len(task_trials)}"
+        if preview:
+            title = f"Next: {title}"
+        else:
+            self.info_vars["trial"].set(trial_label)
+            self.info_vars["code"].set(trial.code)
+            self.info_vars["task"].set(task)
+            self.info_vars["action"].set(f"{TASK_NAMES[trial.task]} · {trial.diameter_mm} mm")
+        self.part_trial.configure(text=f"{title} · {TASK_NAMES[trial.task]}")
+        self.part_task.configure(text=f"Trial Task: {trial.code}     ·     Task {task}")
+        axis = f"{TASK_NAMES[trial.task]}  /  Object {trial.axis.upper()} axis"
+        detail = f"{trial.diameter_mm} mm" if preview else "automatic + manual counting"
+        self.part_axis.configure(text=f"{axis}  /  {detail}")
+
     def _select_trial(self, index):
         if (getattr(self, "protocol_error", None)
                 or self.state in ("countdown", "recording", "saving", "resting")
                 or not 0 <= index < len(self.trials)):
             return
-        self._clear_rest()
+        self._clear_rest(restore_header=False)
         self.index, self.state = index, "ready"
         self._retain_trial_force_bias(index)
         self.participant_start_error = False
@@ -820,25 +883,9 @@ class StudyApplication:
         self.axis_motion_label.set(self.axis_motion_text())
         self.rotation = np.eye(3)
         self.notes.set("")
-        position = sum(not trial.practice for trial in self.trials[:index + 1])
-        trial_label = (f"{position} / {self.total_trials} · Ref {self.trial.reference}"
-                       if not self.trial.practice else self.trial.reference + " · Practice")
-        self.info_vars["trial"].set(trial_label)
-        self.info_vars["code"].set(self.trial.code)
-        task_trials = [trial for trial in self.trials if not trial.practice
-                       and trial.diameter_mm == self.trial.diameter_mm and trial.task == self.trial.task]
-        task = "Practice" if self.trial.practice else f"{task_trials.index(self.trial) + 1} / {len(task_trials)}"
-        self.info_vars["task"].set(task)
+        self._set_trial_labels(index)
         self.info_vars["start"].set("—")
-        self.info_vars["action"].set(f"{TASK_NAMES[self.trial.task]} · {self.trial.diameter_mm} mm")
         self.refresh_identity()
-        self.part_trial.configure(
-            text=(f"Trial {position} / {self.total_trials}" if not self.trial.practice else
-                  f"Practice · {self.trial.reference}") + f" · {TASK_NAMES[self.trial.task]}")
-        self.part_task.configure(text=f"Trial Task: {self.trial.code}     ·     Task {task}")
-        axis = f"{TASK_NAMES[self.trial.task]}  /  Object {self.trial.axis.upper()} axis"
-        axis += "  /  automatic + manual counting"
-        self.part_axis.configure(text=axis)
         self.part_axis_motion.configure(text=self.axis_motion_text(participant=True))
         self.mesh.set_diameter(self.trial.diameter_mm)
         self.mesh.set_rotation_cue_dashed(self.trial.task == "finger_gating")
@@ -878,12 +925,11 @@ class StudyApplication:
                                    text="Cancel countdown" if self.state == "countdown" else
                                    "Stop preview" if self.writer is not None and
                                    not getattr(self.writer, "recording_enabled", True) else "Stop & save")
-        self.manual_button.configure(state="normal" if self.state == "recording" else "disabled")
         self.next_button.configure(state="normal" if not busy and not protocol_error and self.index < len(self.trials) - 1 else "disabled")
         self.previous_button.configure(state="normal" if not busy and not protocol_error and self.index > 0 else "disabled")
         if getattr(self, "restart_button", None) is not None:
             self.restart_button.configure(state="normal" if not protocol_error and self._can_restart_trial() else "disabled")
-        self._update_neutral_reset_control()
+        self._update_cycle_controls()
         if getattr(self, "force_bias_button", None) is not None:
             allowed = (not self.args.demo and not self.closing and
                        self.state not in ("countdown", "recording", "saving") and
@@ -895,8 +941,27 @@ class StudyApplication:
                        and frame_bias.get("available", False) and not frame_pending and not bias_busy)
             button.configure(state="normal" if allowed else "disabled")
 
+    @property
+    def _needs_neutral(self):
+        return (getattr(self, "_waiting_for_release", False)
+                or getattr(self, "_force_released", False)
+                or getattr(self, "_force_reacquired_at", None) is not None)
+
+    @property
+    def _regrasp_deadline(self):
+        """End of the pickup period, measured from the force transition."""
+        if getattr(self, "_force_reacquired_at", None) is None:
+            return None
+        return self._force_reacquired_at + self.regrasp_sec
+
+    def _update_cycle_controls(self, snapshot=None, now=None):
+        if getattr(self, "manual_button", None) is not None:
+            enabled = self.state == "recording" and not self._needs_neutral
+            self.manual_button.configure(state="normal" if enabled else "disabled")
+        self._update_neutral_reset_control(snapshot, now)
+
     def _can_reset_practice_neutral(self):
-        return (not self.closing and self.state == "recording" and self.trial.practice
+        return (not self.closing and self.state == "recording" and self.trial.practice and not self._needs_neutral
                 and bool(self.trial.axis) and self.writer is not None
                 and not self.writer.error and not self.writer.finished.is_set())
 
@@ -936,33 +1001,16 @@ class StudyApplication:
         if self.count >= self.target_cycles:
             self.finish_trial("completed")
             return False
+        if self._needs_neutral:
+            self._update_cycle_controls()
+            return False
         pose = updates["pose"]
         now = time.monotonic()
         if not self._can_reset_practice_neutral() or not self._valid_neutral_reset_pose(pose, now):
             self.notice.set("Fresh Sensor 4 tracking is required to reset neutral.")
             self._update_neutral_reset_control()
             return False
-        event = {
-            "captured_utc": utc_now(), "elapsed_sec": max(0.0, updates["captured_at"] - self.started),
-            "receipt_time_sec": updates["captured_at"], "source_timestamp_sec": pose.source_timestamp,
-            "previous_baseline_xyzw": list(self.baseline), "baseline_xyzw": list(pose.quaternion),
-            "previous_angle_deg": self.angle, "previous_cycle_phase": self.counter.phase,
-            "completed_cycles": self.count,
-        }
-        self.baseline = pose.quaternion
-        self._neutral_reset_arrival = updates["captured_at"]
-        self.axis_tracker = RotationAxisTracker(self.trial.axis)
-        self.axis_tracker.update(np.eye(3), pose.source_timestamp)
-        self.counter.reset_partial()
-        if not getattr(self, "_force_released", False):
-            self.counter.update(0.0, pose.source_timestamp, elapsed_sec=event["elapsed_sec"])
-        self.angle, self.rotation = 0.0, np.eye(3)
-        self.previous_tracking = True
-        if not hasattr(self, "_neutral_reset_events"):
-            self._neutral_reset_events = []
-        self._neutral_reset_events.append(event)
-        self.writer.add("progress", None, (pose.source_timestamp, event["elapsed_sec"],
-                                           0.0, self.count, "neutral_reset"))
+        self._capture_neutral(pose, updates["captured_at"], after_pickup=False)
         self._update_twin_pose(pose, now)
         self.axis_motion_label.set(self.axis_motion_text())
         self.part_axis_motion.configure(text=self.axis_motion_text(participant=True))
@@ -970,6 +1018,35 @@ class StudyApplication:
         self.notice.set(f"Practice neutral reset. Completed cycles retained: {self.count}/{self.target_cycles}.")
         self._update_neutral_reset_control()
         return True
+
+    def _capture_neutral(self, pose, captured_at, *, after_pickup):
+        """Start a fresh cycle at the measured pose without restarting acquisition."""
+        event = {
+            "reason": "object_pickup" if after_pickup else "practice_reset",
+            "captured_utc": utc_now(), "elapsed_sec": max(0.0, captured_at - self.started),
+            "receipt_time_sec": captured_at, "source_timestamp_sec": pose.source_timestamp,
+            "previous_baseline_xyzw": list(self.baseline), "baseline_xyzw": list(pose.quaternion),
+            "previous_angle_deg": self.angle, "previous_cycle_phase": self.counter.phase,
+            "completed_cycles": self.count,
+        }
+        self.baseline = pose.quaternion
+        self._neutral_reset_arrival = captured_at
+        if after_pickup:
+            # This sample has already contributed its increment in the old frame.
+            self.axis_tracker.rebase_at_current_pose()
+            self._force_reacquired_at = self._neutral_hold_start = None
+        else:
+            self.axis_tracker = RotationAxisTracker(self.trial.axis)
+            self.axis_tracker.update(np.eye(3), pose.source_timestamp)
+        self.counter.reset_partial()
+        self.counter.update(0.0, pose.source_timestamp, elapsed_sec=event["elapsed_sec"])
+        self.angle, self.rotation = 0.0, np.eye(3)
+        self.previous_tracking = True
+        if not hasattr(self, "_neutral_reset_events"):
+            self._neutral_reset_events = []
+        self._neutral_reset_events.append(event)
+        self.writer.add("progress", None, (pose.source_timestamp, event["elapsed_sec"],
+                                           0.0, self.count, "neutral_reset"))
 
     def _force_bias_snapshot(self, snapshot=None):
         if snapshot is None:
@@ -1404,6 +1481,26 @@ class StudyApplication:
                            measured_axis=measured_axis if tracking else None)
 
     def _update_preparation(self, now):
+        if self.state == "recording":
+            pickup_deadline = self._regrasp_deadline
+            preparing = pickup_deadline is not None and self.previous_tracking
+            if preparing and now < pickup_deadline:
+                total, deadline = self.regrasp_sec, pickup_deadline
+                instruction = "Adjust your grip."
+            elif preparing and self._neutral_hold_start is not None:
+                total, deadline = self.hold_neutral_sec, self._neutral_hold_start + self.hold_neutral_sec
+                instruction = "Hold at neutral."
+            else:
+                if getattr(self, "_preparation_layout", False):
+                    self._hide_preparation()
+                return
+            if not self._preparation_layout:
+                self._show_preparation()
+            self.rest_view.set_preparation(
+                remaining=max(1, min(total, math.ceil(deadline - now))),
+                total=total, instruction=instruction,
+            )
+            return
         if self.state != "countdown":
             return
         pickup_deadline = self.deadline - self.hold_neutral_sec
@@ -1506,6 +1603,7 @@ class StudyApplication:
                         "rotation_cycle_quality": {
                             **self._cycle_quality_metadata(),
                             "enabled": bool(self.trial.axis),
+                            "micro_gait_enabled": self._micro_gait_threshold is not None,
                         },
                         "attempted_cycles": 0, "failed_cycle_count": 0,
                         "failed_cycles": [], "cycle_results": [],
@@ -1534,13 +1632,15 @@ class StudyApplication:
                         "axis_error_max_gap_sec": self.axis_tracker.max_gap_sec if self.axis_tracker else None,
                         "incremental_angle_definition": "sum of signed task-axis twist from consecutive valid poses",
                         "cycle_angle_definition": "sum of signed task-axis increments since the latest tracking reference",
-                        "cycle_angle_reset_policy": "re-zero on first valid pose after a tracking interruption",
+                        "cycle_angle_reset_policy": "re-zero on tracking recovery and on neutral calibration",
                         "rotation_release_detection": {
                             "enabled": not self.sensor4_only,
                             "threshold_n": getattr(self, "release_force_threshold_n", DEFAULT_RELEASE_FORCE_THRESHOLD_N),
                             "force_metric": "sum of three bias-corrected finger-force magnitudes",
                             "max_force_age_sec": STALE_SEC,
-                            "neutral_policy": "preserve original trial neutral; cancel unfinished cycle only",
+                            "neutral_policy": "cancel unfinished cycle and allow time to adjust grip before neutral calibration",
+                            "regrasp_sec": getattr(self, "regrasp_sec", DEFAULT_REGRASP_SEC),
+                            "hold_neutral_sec": getattr(self, "hold_neutral_sec", DEFAULT_HOLD_NEUTRAL_SEC),
                             "applies_to": "practice and measured rotation trials",
                         },
                         "force_unit": "N", "raw_torque_unit": "N*mm", "force_axes": "finger frame",
@@ -1564,6 +1664,7 @@ class StudyApplication:
             self.writer.add("pose", None, (pose.source_timestamp, *pose.quaternion, *pose.position))
             self.bridge.begin(self.writer, self.trial.axis, neutral_deg=self.counter.neutral_deg,
                               alignment=self.alignment, baseline=self.baseline,
+                              micro_gait_force_threshold_n=self._micro_gait_threshold,
                               expected_bias=None if self.args.demo else bias_record)
             if not self.args.demo:
                 self._trial_force_bias_request = None
@@ -1597,20 +1698,41 @@ class StudyApplication:
 
     def _reset_force_release(self):
         """Clear per-trial grip state without changing any rotation references."""
+        self._waiting_for_release = False
         self._force_released = False
         self._force_reacquired_at = None
+        self._neutral_hold_start = None
         self._force_release_events = []
         self._force_release_event_drops = 0
 
     def _apply_force_release_event(self, event):
         """Apply one grip transition in the same receipt order as orientations."""
         released = event["released"]
+        low_force = event.get("low_force")
+        if low_force is not None and self._micro_gait_threshold is not None:
+            # During pickup, wait for three contacts before starting or finishing
+            # calibration. A loss here cannot fail another cycle.
+            if self.counter.complete:
+                return
+            if self._needs_neutral:
+                self._neutral_hold_start = None
+                return
+            self.counter.fail_micro_gait(low_force, max(0.0, event["arrival"] - self.started))
+            self._waiting_for_release = True
+            self.notice.set(
+                f"Cycle failed. Micro finger gaiting detected on the {low_force['finger']} "
+                f"(F_total = {low_force['force_n']:.3f} N). Fully release the object, then pick it up again.")
+            return
+        # While waiting for a full release, recovered contact leaves the
+        # summed release state unchanged and cannot unlock the next cycle.
         if released == getattr(self, "_force_released", False):
             return
         phase = self.counter.phase
         self.counter.reset_partial()
         self._force_released = released
         if released:
+            self._waiting_for_release = False
+            self._force_reacquired_at = self._neutral_hold_start = None
             if not hasattr(self, "_force_release_events"):
                 self._force_release_events = []
             self._force_release_events.append({
@@ -1620,10 +1742,17 @@ class StudyApplication:
                 "previous_cycle_phase": phase,
                 "completed_cycles": self.count,
             })
-            self.notice.set("Object released. The unfinished cycle was cancelled; the original neutral is retained.")
+            self.notice.set("Object released. Counting is paused until neutral is recalibrated after pickup.")
         else:
             self._force_reacquired_at = event["arrival"]
-            self.notice.set("Object picked up. Continue using the original neutral and complete a full cycle.")
+            self._neutral_hold_start = self._regrasp_deadline
+            self.notice.set(f"Allow {self.regrasp_sec} s to adjust the grip, then hold at neutral for {self.hold_neutral_sec} s.")
+
+    def _snapshot_grip(self, snapshot, now):
+        return grip_observation(
+            snapshot.get("fingers"), now, max_age_sec=STALE_SEC,
+            release_force_threshold_n=getattr(self, "release_force_threshold_n", DEFAULT_RELEASE_FORCE_THRESHOLD_N),
+            micro_gait_force_threshold_n=self._micro_gait_threshold)
 
     def _rotation_release_events(self, snapshot, now, force_events=None):
         """Collect callback transitions without copying the waveform histories."""
@@ -1637,36 +1766,47 @@ class StudyApplication:
                 return []
             drops = batch["drops"]
             if drops > getattr(self, "_force_release_event_drops", 0):
-                # Unknown grip intervals cannot contribute to a cycle. Tracking
-                # continues, and a retained held event can resume the counter.
+                # Require a confirmed pickup and a new neutral after unknown grip intervals.
                 self.counter.reset_partial()
-                self._force_released = True
+                self._force_released = not self._waiting_for_release
+                self._force_reacquired_at = self._neutral_hold_start = None
             self._force_release_event_drops = drops
             return sorted(batch["events"], key=lambda event: event["arrival"])
         if not active:
             return []
-        force_sum = total_force_magnitude(snapshot.get("fingers", {}), now, max_age_sec=STALE_SEC)
-        if force_sum is None:
-            return []
-        threshold = getattr(self, "release_force_threshold_n", DEFAULT_RELEASE_FORCE_THRESHOLD_N)
-        return [{
-            "arrival": max(snapshot["fingers"][finger]["arrival"] for finger in FINGERS),
-            "released": force_sum <= threshold,
-            "force_sum_magnitude_n": force_sum,
-            "source_timestamp_sec": max(snapshot["fingers"][finger]["value"][-1] for finger in FINGERS),
-        }]
+        event = self._snapshot_grip(snapshot, now)
+        return [event] if event is not None else []
 
     def _break_rotation_tracking(self):
         self.counter.reset_partial()
+        self._neutral_hold_start = None
         if self.axis_tracker is not None:
             self.axis_tracker.break_tracking()
         self.angle = None
+
+    def _calibrate_after_pickup(self, pose, measurement, snapshot, now):
+        """Use receipt times so a queued sample cannot end the hold early."""
+        held = pose.grip_confirmed
+        if held is None:
+            grip = self._snapshot_grip(snapshot, now)
+            held = grip is not None and not grip["released"] and "low_force" not in grip
+        if not held or self.angle is None:
+            self._neutral_hold_start = None
+            return False
+        if self._neutral_hold_start is None or measurement.status in ("waiting", "tracking_gap"):
+            self._neutral_hold_start = pose.arrival
+        if pose.arrival < self._neutral_hold_start + self.hold_neutral_sec:
+            return False
+        self._capture_neutral(pose, pose.arrival, after_pickup=True)
+        self.notice.set(f"Neutral recalibrated. Start a new cycle. {self.count}/{self.target_cycles} cycles completed.")
+        return True
 
     def process_poses(self, poses, now, allow_finish=True, *, force_events=None):
         if self.baseline is None:
             return
         snapshot = self.bridge.snapshot()
-        events = self._rotation_release_events(snapshot, max(now, time.monotonic()), force_events)
+        now = max(now, time.monotonic())
+        events = self._rotation_release_events(snapshot, now, force_events)
         event_index = 0
         pose_drops = snapshot["pose_drops"]
         if self.state == "recording" and pose_drops != self.last_pose_drops:
@@ -1691,7 +1831,7 @@ class StudyApplication:
                 continue
             self.rotation = rotation
             if self.state == "recording":
-                cycle_failed = False
+                phase = "manual_gaiting"
                 if self.trial.axis:
                     measurement = self.axis_tracker.update(rotation, pose.source_timestamp)
                     if measurement is None:
@@ -1715,28 +1855,38 @@ class StudyApplication:
                     else:
                         self.angle = (0.0 if self.angle is None else self.angle) + measurement.step_angle_deg
                     reacquired_at = getattr(self, "_force_reacquired_at", None)
-                    released = (getattr(self, "_force_released", False)
-                                or (reacquired_at is not None and pose.arrival < reacquired_at))
-                    if self.angle is not None and not released:
+                    if getattr(self, "_waiting_for_release", False):
+                        phase = "awaiting_release"
+                    elif (getattr(self, "_force_released", False)
+                            or (reacquired_at is not None and pose.arrival < reacquired_at)):
+                        phase = "object_released"
+                    elif reacquired_at is not None and pose.arrival < self._regrasp_deadline:
+                        phase = "object_pickup"
+                    elif reacquired_at is not None:
+                        if self._calibrate_after_pickup(pose, measurement, snapshot, now):
+                            continue  # The neutral_reset row represents this pose.
+                        phase = "neutral_calibration"
+                    elif self.angle is not None:
                         previous_attempts = self.counter.attempted_cycles
                         self.counter.update(
                             self.angle, pose.source_timestamp,
                             axial_error_deg=measurement.error_deg,
                             elapsed_sec=max(0.0, pose.arrival - self.started),
                         )
+                        phase = self.counter.phase
                         if self.counter.attempted_cycles > previous_attempts and self.counter.cycle_results[-1]["failed"]:
-                            cycle_failed = True
+                            phase = "cycle_failed"
                             result = self.counter.cycle_results[-1]
                             self.notice.set(
                                 f"Cycle failed: {result['exceedance_ratio']:.1%} of valid axial-error samples "
                                 f"exceed {self.counter.axial_error_threshold_deg:g}°. "
                                 f"Successful cycles: {self.count}/{self.target_cycles}. Continue; data recording remains active.")
+                    else:
+                        phase = self.counter.phase
                 else:
                     self.angle = 0.0
-                    released = False
-                self.writer.add("progress", None, (pose.source_timestamp, pose.arrival - self.started, self.angle, self.count,
-                                                   "object_released" if released else "cycle_failed" if cycle_failed else self.counter.phase if
-                                                   self.trial.axis else "manual_gaiting"))
+                self.writer.add("progress", None, (pose.source_timestamp, pose.arrival - self.started,
+                                                   self.angle, self.count, phase))
                 if self.count >= self.target_cycles and allow_finish:
                     for event in events[event_index:]:
                         self._apply_force_release_event(event)
@@ -1784,10 +1934,25 @@ class StudyApplication:
                 self.ft_interruptions[finger] += 1
             self.ft_stale[finger] = stale
 
+    def _process_pending_updates(self, snapshot, now):
+        if snapshot.get("force_release_events_supported") is True:
+            updates = self.bridge.drain_recording_updates()
+            poses = updates["poses"]
+        else:
+            updates = None
+            poses = self.bridge.drain_poses()
+        self.process_poses(poses, now, force_events=updates)
+        return poses[-1] if poses else snapshot["pose"]
+
     def manual_cycle(self):
-        if self.state != "recording":
+        if self.state != "recording" or self._needs_neutral:
             return
-        pose = self.bridge.snapshot()["pose"]
+        # A release or an automatic completion may already be queued between ticks.
+        previous_count, previous_reset = self.count, self._neutral_reset_arrival
+        pose = self._process_pending_updates(self.bridge.snapshot(), time.monotonic())
+        if (self.state != "recording" or self._needs_neutral or self.count != previous_count
+                or self._neutral_reset_arrival != previous_reset):
+            return
         if pose is None or time.monotonic() - pose.arrival > STALE_SEC:
             self.notice.set("Tracking unavailable. Restore sensor 4 before counting a cycle.")
             return
@@ -1925,9 +2090,13 @@ class StudyApplication:
         if timing:
             reference = timing["pose_sensor4"]
             for name, stream in timing.items():
+                stream["rate_hz"] = None
                 if not stream["count"]:
                     self.quality_issues.append(f"{name} missing")
                     continue
+                span = stream["last_source_timestamp_sec"] - stream["first_source_timestamp_sec"]
+                if span > 0 and not stream["nonincreasing_count"]:
+                    stream["rate_hz"] = (stream["count"] - 1) / span
                 if stream["nonincreasing_count"]:
                     self.quality_issues.append(f"{name} nonincreasing timestamps")
                 if stream["max_source_gap_sec"] > STALE_SEC:
@@ -1973,6 +2142,8 @@ class StudyApplication:
                                    "acquisition_counters_end": end_counters})
         self.state = "saving"
         if update_ui:
+            if getattr(self, "_preparation_layout", False):
+                self._hide_preparation()
             self.status_label.set("SAVING" if getattr(self.writer, "recording_enabled", True) else "FINISHING PREVIEW")
             self.notice.set("Finishing CSV writes…" if getattr(self.writer, "recording_enabled", True) else
                             "Finishing demo preview…")
@@ -2037,8 +2208,10 @@ class StudyApplication:
         self.rest_skipped_at = None
         self.rest_screen_visible = True
         self.state = "resting"
+        self._set_trial_labels(next_index, preview=True)
         self.rest_view.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.rest_view.lift()
+        self.rest_view.show_demo(self.trials[next_index])
         prefix = "Data saved." if getattr(self.writer, "recording_enabled", True) else "Demo preview finished."
         if not getattr(self, "_review_data", False):
             self.notice.set(f"{prefix} {REST_TITLES[spec.kind]} for {spec.total_sec} seconds.")
@@ -2058,8 +2231,6 @@ class StudyApplication:
                 self.notice.set("Rest skipped. Press SPACE when ready for the next trial." if self.rest_skipped else
                                 "Rest complete. Press SPACE in the participant window when ready for the next trial.")
             self.set_controls()
-        upcoming = self.trials[self.rest_next_index]
-        next_label = f"Next: {TASK_NAMES[upcoming.task]} · {upcoming.diameter_mm} mm · {upcoming.code}"
         instruction = None
         if self._force_bias_busy():
             instruction = "Force bias is in progress. Keep all force sensors unloaded and wait."
@@ -2081,16 +2252,19 @@ class StudyApplication:
         self.rest_view.set_rest(
             kind=self.rest_countdown.spec.kind, elapsed=status.elapsed,
             total=self.rest_countdown.spec.total_sec, remaining=status.remaining,
-            progress=status.progress, complete=status.complete, next_label=next_label,
+            progress=status.progress, complete=status.complete,
             instruction=instruction,
             skipped=self.rest_skipped,
         )
         label = "REST SKIPPED" if self.rest_skipped else "REST COMPLETE" if status.complete else f"REST · {status.remaining} s remaining"
         self.status_label.set(f"REVIEW DATA · {label}" if getattr(self, "_review_data", False) else label)
 
-    def _clear_rest(self):
+    def _clear_rest(self, *, restore_header=True):
         if self.rest_screen_visible:
+            self.rest_view.stop_demo()
             self.rest_view.place_forget()
+            if restore_header:
+                self._set_trial_labels(self.index)
         self.rest_screen_visible = False
         self.rest_countdown = None
         self.rest_next_index = None
@@ -2125,20 +2299,17 @@ class StudyApplication:
         snapshot = self.bridge.snapshot()
         self._update_force_bias(snapshot)
         self._update_finger_frame_bias(snapshot)
-        pose = snapshot["pose"]
+        pose = self._process_pending_updates(snapshot, now)
         tracking = pose is not None and now - pose.arrival <= STALE_SEC
         self.pose_label.set("Sensor 4 · tracking" if tracking else "Sensor 4 · OFFLINE")
-        self._update_neutral_reset_control(snapshot, now)
-        if snapshot.get("force_release_events_supported") is True:
-            updates = self.bridge.drain_recording_updates()
-            self.process_poses(updates["poses"], now, force_events=updates)
-        else:
-            self.process_poses(self.bridge.drain_poses(), now)
+        self._update_cycle_controls(snapshot, now)
         if self.state == "recording":
             self.observe_ft_quality(snapshot, now)
-            if not tracking and self.previous_tracking:
-                self._break_rotation_tracking()
-                self.tracking_interruptions += 1
+            if not tracking:
+                self._neutral_hold_start = None
+                if self.previous_tracking:
+                    self._break_rotation_tracking()
+                    self.tracking_interruptions += 1
         self.previous_tracking = tracking
         if self.state == "countdown" and now >= self.deadline:
             self.begin_recording()
@@ -2166,6 +2337,8 @@ class StudyApplication:
         angle_text = "—" if self.angle is None else f"{self.angle:+.1f}°"
         angle_label = (f"Cycle angle  {angle_text}   ·   Neutral ±{self.counter.neutral_deg:g}°"
                        if self.trial.axis else "")
+        if self.state == "recording" and self._needs_neutral:
+            angle_label = "Cycle counting paused"
         self.part_angle.configure(text=angle_label)
         self.axis_motion_label.set(self.axis_motion_text(tracking))
         self.part_axis_motion.configure(text=self.axis_motion_text(tracking, participant=True))

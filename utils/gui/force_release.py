@@ -1,4 +1,4 @@
-"""Validate recent bias-corrected finger forces for rotation release detection."""
+"""Detect full release and loss of individual finger contact from corrected forces."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -19,8 +19,8 @@ def _finite_real(value) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def total_force_magnitude(fingers, now, max_age_sec=0.5) -> float | None:
-    """Sum three force norms only when every finger has a valid recent sample.
+def _finger_magnitudes(fingers, now, max_age_sec) -> dict[str, float] | None:
+    """Compute F_total for each finger when all three samples are valid and recent.
 
     Each snapshot entry contains ``value=(Fx, Fy, Fz, source_timestamp)`` and a
     monotonic ``arrival`` time. Freshness uses arrival, independent of source
@@ -32,7 +32,7 @@ def total_force_magnitude(fingers, now, max_age_sec=0.5) -> float | None:
             or max_age_sec <= 0):
         return None
 
-    total = 0.0
+    magnitudes = {}
     for name in _FINGERS:
         sample = fingers.get(name)
         if not isinstance(sample, Mapping):
@@ -51,7 +51,35 @@ def total_force_magnitude(fingers, now, max_age_sec=0.5) -> float | None:
             return None
         if any(component is None for component in components):
             return None
-        total += math.hypot(*components[:3])
-        if not math.isfinite(total):
-            return None
-    return total
+        magnitudes[name] = math.hypot(*components[:3])
+    return magnitudes if math.isfinite(sum(magnitudes.values())) else None
+
+
+def total_force_magnitude(fingers, now, max_age_sec=0.5) -> float | None:
+    """Return the sum of three fresh force norms, or None for unknown grip."""
+    magnitudes = _finger_magnitudes(fingers, now, max_age_sec)
+    return sum(magnitudes.values()) if magnitudes is not None else None
+
+
+def grip_observation(fingers, now, *, max_age_sec, release_force_threshold_n,
+                     micro_gait_force_threshold_n=None) -> dict | None:
+    """Use the same force sample rules for callback and snapshot consumers."""
+    magnitudes = _finger_magnitudes(fingers, now, max_age_sec)
+    if magnitudes is None:
+        return None
+    total = sum(magnitudes.values())
+    observation = {
+        "arrival": max(fingers[name]["arrival"] for name in _FINGERS),
+        "released": total <= release_force_threshold_n,
+        "force_sum_magnitude_n": total,
+        "source_timestamp_sec": max(fingers[name]["value"][-1] for name in _FINGERS),
+    }
+    if micro_gait_force_threshold_n is not None and not observation["released"]:
+        finger = min(magnitudes, key=magnitudes.get)
+        if magnitudes[finger] <= micro_gait_force_threshold_n:
+            observation["low_force"] = {
+                "finger": finger,
+                "force_n": magnitudes[finger],
+                "source_timestamp_sec": fingers[finger]["value"][-1],
+            }
+    return observation

@@ -293,6 +293,11 @@ class RotationAxisTracker:
         self._continuous = False
         self._unavailable("unavailable")
 
+    def rebase_at_current_pose(self):
+        """Express the last measured pose in its own frame, preserving the trial integral."""
+        if self._previous_rotation is not None:
+            self._previous_rotation = np.eye(3)
+
     def _invalid(self) -> RotationAxisSample:
         self.break_tracking()
         return self._unavailable("invalid")
@@ -360,7 +365,8 @@ class RotationCounter:
     preserving completed cycles. Repeated timestamps contribute nothing.
     A completed sequence counts only when its fraction of available axial-error
     samples above the angle threshold does not exceed the configured ratio.
-    Completed attempts, including failures, retain their source-time boundaries.
+    Loss of finger contact can end an armed attempt before the final neutral.
+    All attempts, including failures, retain their pose source-time boundaries.
     """
 
     _OPPOSITE = {"positive": "negative", "negative": "positive"}
@@ -471,10 +477,16 @@ class RotationCounter:
             self._cycle_valid_samples += 1
             self._cycle_exceeding_samples += int(error > self.axial_error_threshold_deg)
 
-    def _finish_cycle(self, timestamp: float, elapsed_sec: float | None) -> bool:
+    def _finish_cycle(self, timestamp: float, elapsed_sec: float | None, *,
+                      low_force: dict | None = None) -> bool:
         ratio = (self._cycle_exceeding_samples / self._cycle_valid_samples
                  if self._cycle_valid_samples else None)
-        failed = ratio is not None and ratio > self.axial_error_max_exceedance_ratio
+        reason = None
+        if low_force is not None:
+            reason = "micro_finger_gaiting"
+        elif ratio is not None and ratio > self.axial_error_max_exceedance_ratio:
+            reason = "axial_error"
+        failed = reason is not None
         if not failed:
             self.count += 1
         self.cycle_results.append({
@@ -482,6 +494,8 @@ class RotationCounter:
             "first_direction": self.first_direction,
             "successful_cycle_number": None if failed else self.count,
             "failed": failed,
+            "failure_reason": reason,
+            **({"low_force": low_force} if low_force is not None else {}),
             "start_source_timestamp_sec": self._cycle_start_timestamp,
             "end_source_timestamp_sec": timestamp,
             "start_elapsed_sec": self._cycle_start_elapsed,
@@ -490,7 +504,9 @@ class RotationCounter:
             "exceeding_samples": self._cycle_exceeding_samples,
             "exceedance_ratio": ratio,
         })
-        if self.complete:
+        if low_force is not None:
+            self.reset_partial()
+        elif self.complete:
             self.phase = "complete"
             self._clear_attempt()
         else:
@@ -498,6 +514,11 @@ class RotationCounter:
             # error sample belongs only to the attempt that just ended.
             self._begin_cycle(timestamp, elapsed_sec)
         return not failed
+
+    def fail_micro_gait(self, low_force: dict, elapsed_sec: float):
+        """End the armed cycle at its last pose, retaining the separate force timestamp."""
+        if self._cycle_start_timestamp is not None:
+            self._finish_cycle(self._last_timestamp, elapsed_sec, low_force=low_force)
 
     def reset_partial(self):
         """Require a new neutral visit, retaining already completed cycles."""

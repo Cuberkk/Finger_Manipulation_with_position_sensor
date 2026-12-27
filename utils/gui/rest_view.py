@@ -4,6 +4,8 @@ from __future__ import annotations
 import math
 import tkinter as tk
 
+from utils.gui.trial_demo import TrialDemo
+
 
 INK = "#17273D"
 MUTED = "#65758A"
@@ -17,7 +19,7 @@ REST_TITLES = {
 
 
 class RestCountdownView(tk.Frame):
-    """A centered circular countdown with one integer remaining-seconds display.
+    """Rest shows the next movement beside the timer. Preparation uses only the timer.
 
     The owner places this frame over the participant's trial content. Updates
     step with whole seconds rather than the acquisition/redraw frequency.
@@ -28,10 +30,20 @@ class RestCountdownView(tk.Frame):
         self.canvas = tk.Canvas(self, background=bg, highlightthickness=0,
                                 width=300, height=420)
         self.canvas.pack(fill="both", expand=True)
+        self.demo = TrialDemo(self, bg)
         self.font_scale = 1.0
         self._state = None
         self._rendered = None
         self.canvas.bind("<Configure>", self._on_configure)
+
+    def show_demo(self, trial):
+        # Match the participant header's left inset and reserve the right 40% for rest.
+        self.demo.place(x=36, rely=.04, relwidth=.60, width=-36, relheight=.74)
+        self.demo.play(trial)
+
+    def stop_demo(self):
+        self.demo.stop()
+        self.demo.place_forget()
 
     def set_font_scale(self, scale):
         scale = float(scale)
@@ -88,7 +100,8 @@ class RestCountdownView(tk.Frame):
         c = self.canvas
         c.delete("all")
         # Preparation uses a compact corner panel beside the live twin.
-        reference_width, reference_height = (240, 240) if kind == "preparation" else (600, 550)
+        preparing = kind == "preparation"
+        reference_width, reference_height = (240, 240) if preparing else (960, 550)
         scale = max(.45, min(self.font_scale, width / reference_width, height / reference_height))
         padding = max(12, min(width * .04, height * .03))
         text_width = max(40, width - 2 * padding)
@@ -97,18 +110,22 @@ class RestCountdownView(tk.Frame):
             return ("DejaVu Sans", max(7, round(size * scale)),
                     "bold" if bold else "normal")
 
-        if kind == "preparation":
+        if preparing:
             title = "Ready" if complete else "Get ready"
+            cx, cy = width / 2, height * .5
+            radius = min(width * .28, height * .28, 200 * scale)
+            title_y, title_width, title_size = height * .085, text_width, 24
         else:
             title = "Rest skipped" if skipped else "Rest complete" if complete else REST_TITLES[kind]
-        c.create_text(width / 2, height * .085, text=title, fill=TEAL if complete else INK,
-                      font=font(24, True), width=text_width, justify="center")
+            cx, cy = width * .79, height * .445
+            radius = min(width * .15, height * .245, 180 * scale)
+            title_y, title_width, title_size = cy - radius - height * .10, width * .38, 18
+        c.create_text(cx, title_y, text=title, fill=TEAL if complete else INK,
+                      font=font(title_size, True), width=title_width, justify="center")
         if next_label:
-            c.create_text(width / 2, height * .16, text=next_label, fill=MUTED,
-                          font=font(13), width=text_width, justify="center")
+            c.create_text(width * .31, height * .02, text=next_label, fill=MUTED,
+                          font=font(13), width=width * .56, justify="center")
 
-        cx, cy = width / 2, height * .5
-        radius = min(width * .28, height * .28, 200 * scale)
         line_width = max(6, 12 * scale)
         bounds = (cx - radius, cy - radius, cx + radius, cy + radius)
         c.create_oval(*bounds, outline=TRACK, width=line_width)
@@ -119,12 +136,12 @@ class RestCountdownView(tk.Frame):
                          style="arc", outline=TEAL, width=line_width)
         c.create_text(cx, cy, text=str(remaining), fill=INK,
                       font=font(72, True))
-        if kind != "preparation" and not complete and not skipped:
-            c.create_text(cx, height * .84, text="Put the cylindrical object on the platform.",
+        if not preparing and not complete and not skipped:
+            c.create_text(width / 2, height * .84, text="Put the cylindrical object on the platform.",
                           fill=INK, font=font(15, True), width=text_width, justify="center")
         if instruction is None:
-            instruction = ("Hold the object at neutral." if kind == "preparation" else
+            instruction = ("Hold the object at neutral." if preparing else
                            "Press SPACE when you are ready for the next trial." if complete else
                            "Please rest. You can continue when the countdown ends.")
-        c.create_text(cx, height * .9, text=instruction, fill=TEAL if complete else MUTED,
-                      font=font(13), width=text_width, justify="center")
+        c.create_text(width / 2, height * (.9 if preparing else .92), text=instruction,
+                      fill=TEAL if complete else MUTED, font=font(13), width=text_width, justify="center")
