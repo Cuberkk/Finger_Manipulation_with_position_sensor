@@ -206,29 +206,24 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-
+# Local tools and tests
 .vscode/
 imgui.ini
-*.pdf
-data/demo/
-User_Study_Data/demo/
-# Participant survey responses include free-text feedback.
-/User_Study_Data/User*/Questionnaire/
-
-# Practice recordings, including attempts moved into Archive.
-/User_Study_Data/**/Practice_*/
-/User_Study_Data/**/User*_TrialP[0-9]*_*/
-/data_process/SyncedData/**/Practice_*/
-/data/**/Practice_*/
-/data/**/User*_TrialP[0-9]*_*/
-tests/
-# Local Codex tests and fixtures
-/codex_tests/
 AGENTS.md
+tests/
+/codex_tests/
+
+# Documentation and archives
 docs/technical_docs
-User_Study_Data/User001/SessionMetadata
-User_Study_Data/User01/SessionMetadata
-utils/sensor_bias
+*.pdf
 *.zip
 
+# Study data and sensor bias
 User_Study_Data/
+/data_process/SyncedData/
+utils/sensor_bias
+
+# Legacy demo and practice recordings
+data/demo/
+/data/**/Practice_*/
+/data/**/User*_TrialP[0-9]*_*/
