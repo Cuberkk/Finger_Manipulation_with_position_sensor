@@ -47,6 +47,24 @@ advisor **Force bias** for the selected participant and trial.
 The GUI saves its own CSVs under `User_Study_Data/`. Standalone recorders,
 rotational-error nodes, the object-origin publisher, and RViz are optional.
 
+### Save the post-session questionnaire
+
+1. Open [questionnaire.html](docs/user_study_docs/questionnaire.html) in
+   desktop Chrome. Enter the same participant ID used in the study GUI.
+2. On **Review**, check the ID and destination, then click **Save questionnaire**.
+   The first time in each tab, select the project's **User_Study_Data** folder
+   and allow write access. The page creates the participant and questionnaire
+   folders as needed.
+3. Wait for **Saved** and check both filenames before choosing **Start over**.
+   The tab reuses the selected folder for the next participant.
+
+For example, `user01`, `1` and `001` all save to
+`User_Study_Data/User01/Questionnaire/`. The first response creates
+`questionnaire.csv` and `questionnaire.json`. Saving a revised or additional
+response creates a new pair with a shared suffix such as `_02`. Git ignores
+these response files. If folder access is unavailable, **Download CSV** and
+**Download JSON** save separate copies to the browser's download location.
+
 ### Demo GUI
 
 ```bash
@@ -192,7 +210,7 @@ data/
 ├── synced_data/              # Synchronized analysis data
 ├── segmented_data/           # Segmented analysis data
 └── analysis_results/         # PCA figures and other analysis outputs
-User_Study_Data/              # GUI recordings only
+User_Study_Data/              # GUI recordings and post-session questionnaires
 ├── User01/                   # Participant/object-size/task/trial folders
 └── demo/                     # Simulated GUI recordings (Git-ignored)
 data_process/                # Single-trial and multi-trial analysis notebooks
@@ -201,8 +219,8 @@ docs/mesh_sources/           # Original GLB exports, original STLs, and legacy d
 ```
 
 Existing experiment folders remain in `data/` with their original layout and
-contents. Only the GUI defaults to `User_Study_Data/`; its `--data-root` option
-can still select a different recording root. Standalone recorders and analysis
+contents. The GUI defaults to `User_Study_Data/`. Its `--data-root` option
+changes the recording root for the GUI only. Standalone recorders and analysis
 notebooks continue using `data/`. Shared bias files use `utils/sensor_bias/`.
 
 ## Running the Experiment
@@ -859,6 +877,9 @@ GUI recordings use a participant/object-size/task/trial structure. Practice and 
 User_Study_Data/
 └── User01/
     ├── study_progress.json
+    ├── Questionnaire/
+    │   ├── questionnaire.csv
+    │   └── questionnaire.json
     ├── SessionMetadata/
     │   └── Session_20261104_170000_123456/
     │       └── session_metadata.json

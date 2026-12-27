@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Post-session questionnaire | Finger Manipulation Study</title>
 <style>
 :root {
@@ -49,7 +49,7 @@ input[type=text], textarea {display: block; background: white; border-radius: 9p
   padding: 11px 13px; border: 1px solid #bcc8da; width: 100%; min-width: 0}
 input::placeholder, textarea::placeholder {color: #687994; opacity: 1}
 textarea {resize: vertical; min-height: 94px}
-.id-hint, .privacy, .note, .progress-label, .start-over, .error, .ends, .scale-note {
+.id-hint, .privacy, .progress-label, .start-over, .error, .ends, .scale-note {
   font-size: .91rem; color: var(--muted);
 }
 .id-hint {margin-top: 7px}
@@ -77,8 +77,8 @@ main {min-width: 0; background: white; border: 1px solid var(--line); border-rad
   box-shadow: 0 3px 13px #21336606}
 .intro {position: relative; overflow: hidden; padding: 29px var(--gutter) 27px;
   border-radius: 19px 19px 0 0; border-bottom: 1px solid #dbe4f9;
-  background: linear-gradient(103deg, #f3f6ff 5%, #e3ebff)}
-#art {position: absolute; right: 1.2%; width: 30%; height: 100%; top: 0}
+  background: linear-gradient(to right, #eff3ff 30%, white 70%)}
+#art {position: absolute; right: 1.2%; width: 30%; height: calc(100% - 24px); top: 12px; object-fit: contain}
 .intro-text {width: 69%; position: relative}
 #kicker {color: #3553bc; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .105em}
 h1 {font-size: clamp(1.85rem, 2.6vw, 2.3rem); line-height: 1.15; letter-spacing: -.035em; margin: 8px 0 10px}
@@ -90,39 +90,44 @@ h2 {font-size: 1.17rem; line-height: 1.4; letter-spacing: -.015em}
 .qno {display: inline-block; font-size: .9rem; margin-right: 10px; color: var(--blue);
   letter-spacing: 0; vertical-align: 1px; font-weight: 700}
 .prompt {margin: 5px 0 15px; color: #34445f; text-wrap: pretty}
-.result {float: right; background: #f3f5fa; color: var(--muted); min-width: 79px; padding: 5px 10px;
-  text-align: center; margin-left: 12px; font-size: .91rem; border-radius: 7px; font-variant-numeric: tabular-nums}
-.result.answered {color: #254aba; background: var(--pale)}
-.result strong {font-size: 1rem}
 fieldset, legend {min-width: 0; border: 0; padding: 0}
 .sr-only {position: absolute; height: 1px; width: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap}
-.ruler, .points {display: grid; position: relative; isolation: isolate; grid-template-columns: repeat(21, 1fr)}
-.ruler::before {content: ""; position: absolute; z-index: -1; height: 2px; inset: calc(50% - 1px) 2.38% auto;
-  background: #c3cfe2}
-.ruler label, .points label {display: grid; position: relative; place-items: center; min-width: 0}
-.ruler label {height: 38px}
-.ruler input, .points input {position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%;
-  margin: 0; cursor: pointer}
-.ruler i {display: block; background: white; width: 14px; height: 14px; border: 2px solid #99abc6;
-  border-radius: 50%; color: transparent; font-size: 0; font-style: normal}
-.ruler label:nth-child(5n+1) i {width: 18px; height: 18px; border-color: #8299bc}
-.ruler label:hover i {background: #d6e2ff; border-color: var(--blue)}
-.ruler label input:checked + i {background: var(--blue); border-color: var(--blue);
-  width: 18px; height: 18px; box-shadow: inset 0 0 0 3px white, 0 0 0 4px #e4ebff}
-.ruler input:focus-visible + i, .points input:focus-visible + span {outline: 3px solid #6889f5; outline-offset: 3px}
+.rating {display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 14px}
+.track {position: relative; min-width: 0; --fill: 0%; --thumb: white; --rim: #8299bc}
+.rated {--thumb: var(--blue); --rim: white}
+.track::before, .track::after {
+  content: ""; position: absolute; pointer-events: none; left: 11px; right: 11px;
+}
+.track::before {height: 6px; top: 19px; border-radius: 5px;
+  background: linear-gradient(to right, var(--blue) var(--fill), #d2dced var(--fill))}
+.track::after {top: 30px; height: 5px; border-right: 1px solid #98abc8;
+  background: linear-gradient(to right, #98abc8 1px, transparent 1px) 0 0 / calc(100% / var(--intervals)) 100%}
+input[type=range] {appearance: none; position: relative; display: block; width: 100%; min-width: 0;
+  height: 44px; background: transparent; margin: 0; padding: 0; cursor: pointer; border-radius: 6px}
+input[type=range]::-webkit-slider-thumb {
+  appearance: none; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--thumb); border: 2px solid var(--rim); box-shadow: 0 1px 4px #24386d42}
+input[type=range]::-moz-range-thumb {
+  box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--thumb); border: 2px solid var(--rim); box-shadow: 0 1px 4px #24386d42}
+.track:has(input:hover, input:focus-visible) {--rim: #9eb4fb}
+.score {display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: .91rem; font-weight: 400}
+input[type=number] {appearance: textfield; font-size: 1rem; height: 44px; width: 3.5rem; min-width: 0;
+  padding: 4px; background: white; border-radius: 8px; border: 1px solid #aebed7; text-align: center;
+  font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink)}
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button {appearance: none; margin: 0}
+input[type=number]:valid {color: #254aba; background: #f2f5ff; border-color: #9eb4fb}
+input[type=number]:invalid:not(:placeholder-shown) {border-color: var(--danger); color: var(--danger)}
 .ends, .scale-note {display: flex; justify-content: space-between; gap: 10px}
-.ends {font-variant-numeric: tabular-nums}
+.ends {position: relative; font-variant-numeric: tabular-nums; margin-top: 2px}
 .ends span:last-child, .scale-note span:last-child {text-align: right}
-.ends span:nth-child(2) {position: absolute; left: 50%; transform: translateX(-50%)}
-.ends {position: relative}
-.note {margin: 10px 0 0}
+.ends .tick {position: absolute; left: 50%; transform: translateX(-50%)}
+.ends .tick:first-of-type {left: calc(25% + 5.5px)}
+.ends .tick:last-of-type {left: calc(75% - 5.5px)}
 .scale-note {padding-block: 5px 10px}
-.points {grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px}
-.points span, .choice {border-radius: 8px; border: 1px solid #c7d1e3; background: white}
-.points span {text-align: center; width: 100%; line-height: 40px; font-weight: 500}
-.points label:hover span, .choice:hover {border-color: #607fdb; background: #f1f5ff}
-.points input:checked + span {color: white; border-color: var(--blue); background: var(--blue)}
+.choice {border-radius: 8px; border: 1px solid #c7d1e3; background: white}
+.choice:hover {border-color: #607fdb; background: #f1f5ff}
 .rating-row {display: grid; grid-template-columns: minmax(114px, 1fr) repeat(2, minmax(0, 2.25fr)); gap: 22px;
   padding: 10px 0; align-items: center; font-weight: 600}
 .rating-row.single {grid-template-columns: 1fr 2.6fr}
@@ -135,6 +140,7 @@ fieldset, legend {min-width: 0; border: 0; padding: 0}
 .follow-up {margin-top: 20px}
 .optional {font-size: .875rem; font-weight: 400; color: var(--muted); margin-left: 7px; letter-spacing: 0}
 .error {color: var(--danger); font-weight: 600; margin-top: 8px}
+.question .error:not([hidden]) {margin-block: 5px}
 [aria-invalid=true] {border-color: var(--danger) !important}
 .summary {padding: 24px 0}
 .edit {float: right; color: var(--blue); padding: 0 4px}
@@ -146,9 +152,14 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
 .button:hover {background: var(--pale)}
 .primary {color: white; background: var(--blue); border-color: var(--blue)}
 .primary:hover {background: #2744b4}
+.button:disabled {cursor: default; background: #e6ecf5; color: #485d7f; border-color: transparent}
 #next, .exports {margin-left: auto}
 .exports {flex-wrap: wrap}
+.save-info {width: 100%; margin-bottom: 6px; color: var(--muted)}
+#destination {display: block; color: var(--ink); font-weight: 600; overflow-wrap: anywhere}
 #notice {width: 100%; color: #145d50; overflow-wrap: anywhere}
+#notice.error {color: var(--danger)}
+#notice:empty {display: none}
 @media(max-width: 1080px) {
   form.wrap {grid-template-columns: 207px minmax(0, 1fr); gap: 24px}
   .rating-row:not(.single) {gap: 12px}
@@ -179,7 +190,7 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
   header .wrap {min-height: 62px}
   .brand {font-size: 1rem; gap: 7px}
   .logo {width: 32px}
-  .meta span:first-child, #art, nav span, .ends span:nth-child(2) {display: none}
+  .meta span:first-child, #art, nav span, .ends .tick {display: none}
   .meta {font-size: .86rem}
   .wrap {width: 94%}
   aside {gap: 10px 14px; margin-bottom: 11px; padding-inline: 4px}
@@ -188,20 +199,13 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
   .intro-text {width: 100%}
   .intro {padding-block: 21px}
   .question {padding-block: 21px}
-  .ruler {grid-template-columns: repeat(7, 1fr); gap: 5px; margin-bottom: 8px}
-  .ruler::before {display: none}
-  .ruler label {height: 42px}
-  .ruler label i, .ruler label:nth-child(5n+1) i, .ruler label input:checked + i {
-    width: 100%; height: 100%; color: var(--ink); border: 1px solid #b7c5dc; border-radius: 7px;
-    font-size: .94rem; display: grid; place-items: center}
-  .ruler label input:checked + i {color: white; box-shadow: none; border-color: var(--blue)}
-  .result {padding: 3px 6px; min-width: 0; margin-left: 5px; font-size: .83rem}
-  .prompt {clear: both; padding-top: 3px}
+  .rating {gap: 9px}
+  .score span {display: none}
   h2 {font-size: 1.09rem}
   .qno {margin-right: 6px; font-size: .84rem}
   .options {grid-template-columns: 1fr}
   .rating-row.single, .matrix fieldset {display: block}
-  .rating-row:not(.columns) .points {margin-top: 6px}
+  .rating-row:not(.columns) .rating {margin-top: 6px}
   .matrix fieldset + fieldset {margin-top: 13px}
   .exports, .exports button {width: 100%}
   .summary dl {grid-template-columns: 1fr; gap: 1px}
@@ -210,10 +214,10 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
 }
 @media(max-width: 390px) {
   .meta {display: none}
-  .result {display: none}
 }
 @media(forced-colors: active) {
-  input:checked + i, input:checked + span {outline: 3px solid Highlight}
+  .track::before, .track::after {display: none}
+  input[type=range], input[type=range]::-webkit-slider-thumb {appearance: auto}
 }
 </style>
 </head>
@@ -251,44 +255,15 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
       <progress id="progress" value="0" max="12"></progress>
     </div>
     <nav aria-label="Questionnaire sections"></nav>
-    <p class="privacy">Answers stay in this tab. Download a copy at the end before closing it.</p>
-    <button type="button" class="start-over" id="reset">
+    <p class="privacy">Answers stay in this tab until you save them on this device.</p>
+    <button type="button" class="start-over" id="start-over">
       <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" fill="none" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>
       Start over
     </button>
   </aside>
   <main>
     <div class="intro">
-      <svg id="art" viewBox="0 0 256 180" aria-hidden="true" fill="none">
-        <defs>
-          <pattern id="grid" width="14" height="14" patternUnits="userSpaceOnUse">
-            <circle cx="3" cy="3" r="1" fill="#adc1f3"/>
-          </pattern>
-          <linearGradient id="rim"><stop stop-color="#b2c7ff"/><stop offset=".52" stop-color="#d3e0ff"/><stop offset="1" stop-color="#87a6f7"/></linearGradient>
-        </defs>
-        <rect x="10" y="10" width="238" height="160" opacity=".75" fill="url(#grid)"/>
-        <g stroke="#7999e6" stroke-width="1.2" stroke-dasharray="4 5">
-          <path d="M127 9v162M22 49l212 100M24 146L232 50"/>
-          <ellipse cx="127" cy="98" rx="110" ry="50"/>
-        </g>
-        <ellipse cx="128" cy="124" rx="71" ry="30" fill="#bdcefa" opacity=".42"/>
-        <g stroke="#4568c4" stroke-width="1.5" stroke-linejoin="round">
-          <path d="M55 81v31a72 30 0 0 0 144 0V81" fill="url(#rim)"/>
-          <ellipse cx="127" cy="81" rx="72" ry="30" fill="#e0eaff"/>
-          <path d="M55 81a72 30 0 0 1 110-25l-38 25Z" fill="#aac3ff"/>
-          <path d="M171 57a72 30 0 0 1 9 44l-47-20Z" fill="#8eafff"/>
-          <path d="M56 84a72 30 0 0 0 118 20l-47-20Z" fill="#ceddff"/>
-          <path d="M180 101v31m-6-28v31M55 85v30"/>
-          <path d="M107 69v11l26 7 15-8V68" fill="#97b4f4"/>
-          <path d="M107 69l15-8 26 7-15 8Z" fill="white"/>
-          <path d="M133 76v11M111 71L45 54" stroke-width="2.5"/>
-          <g fill="#7696e8"><ellipse cx="105" cy="121" rx="2.7" ry="3.5"/><ellipse cx="117" cy="125" rx="2.7" ry="3.5"/><ellipse cx="129" cy="126" rx="2.7" ry="3.5"/></g>
-        </g>
-        <g stroke="#355bcd" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M127 65V19m-5 6 5-6 5 6M98 46c-14-4-12-15 5-18m46 1c31 8 9 21-21 20l8-5m-8 5 7 5"/>
-          <path d="M31 79c-16 32 19 57 51 63l-6-8m6 8-10 3M222 113c12-23-3-44-20-53l4 9m-4-9 10-1"/>
-        </g>
-      </svg>
+      <img id="art" src="../images/roll_pitch_yaw.png" alt="Roll, pitch and yaw axes on the study object">
       <div class="intro-text">
         <p id="kicker"></p>
         <h1 tabindex="-1"></h1>
@@ -301,13 +276,499 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
     <section class="page" id="experience" aria-label="Feedback" hidden></section>
     <section class="page" id="review" aria-label="Review answers" hidden></section>
     <div class="actions">
+      <div class="save-info" hidden>
+        <span id="destination"></span>
+        <p id="save-help"></p>
+      </div>
       <button class="button" type="button" id="back" hidden>Back</button>
       <button class="button primary" type="button" id="next">Continue</button>
       <div class="exports" hidden>
-        <button type="button" class="button primary" id="csv">Download CSV</button>
+        <button type="button" class="button primary" id="save">Save questionnaire</button>
+        <button type="button" class="button" id="csv">Download CSV</button>
         <button type="button" class="button" id="json">Download JSON</button>
       </div>
       <p id="notice" role="status"></p>
     </div>
   </main>
 </form>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+const form = $("#survey");
+const participant = $("#user_id");
+const pages = [...document.querySelectorAll(".page")];
+// Tick spacing controls the visual guides independently of the input step.
+const workloadScale = {min: 0, max: 100, step: 1, tickSpacing: 5};
+const studyScale = {min: 0, max: 10, step: 1, tickSpacing: 1};
+const instructions = scale => `Drag the slider or type a whole number from ${scale.min} to ${scale.max}.`;
+const sections = [
+  ["Workload", "Task workload", "Adapted NASA-TLX",
+   "Think about all four movements with both objects. " + instructions(workloadScale)],
+  ["Object control", "Object control", "Movement and size",
+   "Rate each movement with each object size. " + instructions(studyScale)],
+  ["Hand and grip", "Hand and grip", "Physical experience",
+   "Think about the hand you used during the study and how it felt by the end of the session."],
+  ["Feedback", "Your experience", "Strategy and equipment",
+   "Tell us about your grip, the sensors and anything else you noticed. Please leave out names and contact details."],
+  ["Review", "Review your answers", "Post-session questionnaire",
+   "Check your answers and participant ID. Ask the researcher to save the questionnaire at the bottom of this page."]
+];
+const tlx = [
+  ["mental_demand", "Mental demand", "How mentally demanding were the manipulation tasks?"],
+  ["physical_demand", "Physical demand", "How physically demanding were the manipulation tasks for your hand and fingers?"],
+  ["temporal_demand", "Time pressure", "How rushed or hurried did you feel during the tasks?"],
+  ["performance", "Performance", "How successful were you in performing the movements as instructed?"],
+  ["effort", "Effort", "How hard did you have to work to achieve your level of performance?"],
+  ["frustration", "Frustration", "How frustrated, discouraged, irritated or stressed did you feel during the tasks?"]
+];
+const movements = {roll: "Roll", pitch: "Pitch", yaw: "Yaw", gait: "Finger gaiting"};
+const sizes = {"50mm": "50 mm", "80mm": "80 mm"};
+const preference = {"50mm": "50 mm object", "80mm": "80 mm object",
+                    same: "Both were equally easy or difficult", unsure: "Unsure"};
+const limits = {
+  flexibility: "Finger flexibility or joint movement", size: "Object size",
+  slipping: "Object slipping", coordination: "Difficulty coordinating my fingers",
+  fatigue: "Hand or finger fatigue", equipment: "Sensors or cables",
+  none: "No noticeable limitations", other: "Other"
+};
+const fieldLabels = new Map();
+const htmlList = (items, render) => Object.entries(items).map(([key, name]) => render(key, name)).join("");
+
+// These templates use only fixed study labels. Participant text goes into textContent.
+function question(number, title, prompt, controls, optional = false) {
+  return `<div class="question" id="q${number}" ${optional ? "data-optional" : ""}>
+    <h2><span class="qno">Q${number}</span>${title}${optional ? '<span class="optional">Optional</span>' : ""}</h2>
+    <p class="prompt" id="prompt${number}">${prompt}</p>
+    <p class="error" id="error${number}" hidden></p>${controls}
+  </div>`;
+}
+
+function rating(name, label, number, full = false, object = "") {
+  fieldLabels.set(name, label);
+  const [low, high] = name === "performance" ? ["Perfect", "Failure"] : ["Very low", "Very high"];
+  const {min, max, step, tickSpacing} = full ? workloadScale : studyScale;
+  const bounds = `min="${min}" max="${max}" step="${step}"`;
+  const description = `prompt${number} scale${number}`;
+  return `<fieldset>
+    <legend class="sr-only">${label}</legend>
+    ${object ? `<span class="object-label" aria-hidden="true">${object}</span>` : ""}
+    <div class="rating">
+      <div class="track" style="--intervals:${(max - min) / tickSpacing}">
+        <input type="range" id="${name}_range" ${bounds} value="${min}" aria-label="${label}"
+               aria-describedby="${description}" aria-valuetext="Unanswered">
+        ${full ? `<div class="ends" id="scale${number}"><span>0 · ${low}</span><div class="tick">25</div><div class="tick">50</div><div class="tick">75</div><span>${high} · 100</span></div>` : ""}
+      </div>
+      <div class="score">
+        <input type="number" id="${name}" name="${name}" ${bounds} required inputmode="numeric"
+               placeholder="–" aria-label="${label} score" aria-describedby="${description}">
+        <span aria-hidden="true">/ ${max}</span>
+      </div>
+    </div>
+  </fieldset>`;
+}
+
+function scale(number, low, high) {
+  return `<div class="scale-note" id="scale${number}"><span>${studyScale.min} = ${low}</span><span>${studyScale.max} = ${high}</span></div>`;
+}
+
+function choices(name, label, options, number, multiple = false) {
+  fieldLabels.set(name, label);
+  return `<fieldset aria-describedby="prompt${number}"><legend class="sr-only">${label}</legend>
+    <div class="options">${htmlList(options, (key, text) =>
+      `<label class="choice"><input type="${multiple ? "checkbox" : "radio"}" name="${name}" value="${key}"
+        ${multiple ? "" : "required"}>${text}</label>`)}</div></fieldset>`;
+}
+
+function comments(name, label, number) {
+  fieldLabels.set(name, label);
+  return `<textarea id="${name}" name="${name}" rows="3" aria-labelledby="prompt${number}" spellcheck="false"></textarea>`;
+}
+
+function row(text, control) {
+  return `<div class="rating-row single"><span>${text}</span>${control}</div>`;
+}
+
+$("#workload").innerHTML = tlx.map(([key, label, prompt], i) =>
+  question(i + 1, label, prompt, rating(key, label, i + 1, true))).join("");
+
+$("#objects").innerHTML =
+  question(7, "Movement difficulty", "How difficult was each movement with each object?",
+    scale(7, "Very easy", "Very difficult") +
+    '<div class="matrix"><div class="rating-row columns" aria-hidden="true"><span></span><span>50 mm</span><span>80 mm</span></div>' +
+    htmlList(movements, (task, label) => `<div class="rating-row"><span>${label}</span>` +
+      htmlList(sizes, (size, text) => rating(`difficulty_${task}_${size}`, `${label} difficulty, ${text}`, 7, false, text)) +
+      "</div>") + "</div>") +
+  question(8, "Object size", "Which object was easier to manipulate overall?",
+    choices("easier_object", "Easier object", preference, 8) +
+    '<label class="follow-up" for="size_reason">Please explain your choice.<span class="optional">Optional</span></label>' +
+    '<textarea id="size_reason" name="size_reason" rows="2" spellcheck="false"></textarea>');
+fieldLabels.set("size_reason", "Reason for your choice");
+
+$("#hand").innerHTML =
+  question(9, "Finger fatigue", "How fatigued did each finger feel by the end of the session?",
+    scale(9, "Not fatigued at all", "Extremely fatigued") +
+    htmlList({thumb: "Thumb", index: "Index finger", middle: "Middle finger"},
+      (finger, label) => row(label, rating("fatigue_" + finger, label + " fatigue", 9)))) +
+  question(10, "Grip stability", "How difficult was it to keep a stable grip without the object slipping?",
+    scale(10, "Very easy", "Very difficult") +
+    htmlList(sizes, (size, label) => row(label, rating("stability_" + size, "Grip difficulty, " + label, 10)))) +
+  question(11, "Range of motion",
+    "What, if anything, limited how far you could comfortably turn the object during roll, pitch or yaw? Select all that apply.",
+    choices("limitations", "Limits on movement", limits, 11, true) +
+    `<div id="other" hidden><label class="follow-up" for="limitations_other">What else limited your movement?</label>
+      <input id="limitations_other" name="limitations_other" type="text" disabled required spellcheck="false"></div>`);
+fieldLabels.set("limitations_other", "Other limitation");
+
+$("#experience").innerHTML =
+  question(12, "Grip strategy", "Did you change how you used your fingers when you switched between object sizes? If so, how?",
+    comments("strategy", "Grip strategy", 12), true) +
+  question(13, "Equipment interference", "To what extent did the sensors or cables interfere with your natural finger movements?",
+    scale(13, "Not at all", "Extremely") + rating("interference", "Equipment interference", 13)) +
+  question(14, "Additional feedback", "Is there anything else you would like to share about the tasks, equipment, instructions or your experience?",
+    comments("feedback", "Additional feedback", 14), true);
+
+const steps = sections.map(([label], i) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("aria-label", label);
+  button.innerHTML = `<b aria-hidden="true">${i + 1}</b><span>${label}</span>`;
+  button.addEventListener("click", () => i === pages.length - 1 ? review() : show(i));
+  $("nav").append(button);
+  return button;
+});
+const required = [...form.querySelectorAll(".question:not([data-optional])")];
+const limitations = [...form.querySelectorAll('[name="limitations"]')];
+const otherText = $("#limitations_other");
+let current = 0;
+let finished = null;
+let unsaved = false;
+let studyRoot = null;
+
+function validId() {
+  return /^[A-Za-z0-9_-]{1,32}$/.test(participant.value.trim());
+}
+
+// Match participant_directory() in utils/gui/study_io.py without rounding long IDs.
+function participantFolder(id) {
+  const digits = /^(?:user)?([0-9]+)$/i.exec(id);
+  return "User" + (digits ? digits[1].replace(/^0+(?=\d)/, "").padStart(2, "0") : id);
+}
+
+function updateDestination() {
+  const available = typeof window.showDirectoryPicker === "function";
+  $("#save").hidden = !available;
+  $("#destination").textContent = validId()
+    ? `User_Study_Data/${participantFolder(participant.value.trim())}/Questionnaire/` : "";
+  $("#save-help").textContent = !available
+    ? "Open this file in desktop Chrome to save both files together, or download each file separately."
+    : studyRoot ? "Save both CSV and JSON in the selected study folder."
+    : "Choose Save questionnaire, then select the project's User_Study_Data folder and allow writing. Both CSV and JSON will be saved.";
+}
+
+function missing(question) {
+  const invalid = question.querySelector('input[type="number"]:invalid');
+  if (invalid) return invalid;
+  const options = question.querySelector(".options");
+  if (options && !options.querySelector(":checked")) return options.querySelector("input");
+  if (question.contains(otherText) && !otherText.disabled && !otherText.value.trim()) return otherText;
+  return null;
+}
+
+// A range always has a value. Only the paired number field counts as a response.
+function syncRating(input) {
+  const group = input.closest(".rating");
+  const slider = group.querySelector('input[type="range"]');
+  const score = group.querySelector('input[type="number"]');
+  if (input === slider) score.value = slider.value;
+  const valid = score.validity.valid;
+  slider.value = valid ? score.value : slider.min;
+  if (valid) slider.removeAttribute("aria-valuetext");
+  else slider.setAttribute("aria-valuetext", "Unanswered");
+  const fraction = (slider.valueAsNumber - slider.min) / (slider.max - slider.min);
+  slider.parentElement.style.setProperty("--fill", 100 * fraction + "%");
+  slider.parentElement.classList.toggle("rated", valid);
+}
+
+// Selecting the initial minimum does not trigger the native input event.
+function selectMinimum(event) {
+  const slider = event.target;
+  if (slider.type === "range" && slider.hasAttribute("aria-valuetext")) {
+    slider.dispatchEvent(new Event("input", {bubbles: true}));
+  }
+}
+form.addEventListener("click", selectMinimum);
+form.addEventListener("keyup", event => {
+  if (["ArrowLeft", "ArrowDown", "Home", "PageDown"].includes(event.key)) selectMinimum(event);
+});
+
+function update() {
+  const done = required.filter(q => !missing(q));
+  $("#count").textContent = done.length + " of " + required.length;
+  $("#progress").max = required.length;
+  $("#progress").value = done.length;
+  for (let i = 0; i < pages.length - 1; i++) {
+    const complete = required.filter(q => pages[i].contains(q)).every(q => done.includes(q));
+    steps[i].classList.toggle("done", complete);
+    steps[i].querySelector("b").textContent = complete && current !== i ? "✓" : i + 1;
+  }
+}
+
+function show(index, focusHeading = true) {
+  current = index;
+  pages.forEach((page, i) => {
+    page.hidden = i !== index;
+    if (i === index) steps[i].setAttribute("aria-current", "step");
+    else steps[i].removeAttribute("aria-current");
+  });
+  const [, title, kicker, description] = sections[index];
+  $("#kicker").textContent = kicker;
+  $("h1").textContent = title;
+  $("#intro").textContent = description;
+  $("#back").hidden = index === 0;
+  $("#next").hidden = index === pages.length - 1;
+  $("#next").textContent = index === pages.length - 2 ? "Review answers" : "Continue";
+  $(".exports").hidden = !$("#next").hidden;
+  $(".save-info").hidden = !$("#next").hidden;
+  if ($("#next").hidden) updateDestination();
+  update();
+  window.scrollTo(0, 0);
+  if (focusHeading) $("h1").focus({preventScroll: true});
+}
+
+function clearError(container) {
+  container.querySelector(".error").hidden = true;
+  for (const el of container.querySelectorAll("[aria-invalid]")) {
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-errormessage");
+  }
+}
+
+function flag(input, error, message) {
+  error.textContent = message;
+  error.hidden = false;
+  input.setAttribute("aria-invalid", "true");
+  input.setAttribute("aria-errormessage", error.id);
+  input.focus({preventScroll: true});
+  input.scrollIntoView({block: "center"});
+  return false;
+}
+
+function validate(questions) {
+  if (!validId()) {
+    return flag(participant, $("#id-error"), "Enter a study code with 1 to 32 letters, digits, hyphens or underscores.");
+  }
+  for (const q of questions) {
+    const input = missing(q);
+    if (!input) continue;
+    const page = pages.indexOf(q.closest(".page"));
+    if (current !== page) show(page);
+    const message = input === otherText ? "Describe the other limitation or uncheck Other." :
+      input.type === "checkbox" ? "Select at least one option." :
+      input.name === "easier_object" ? "Select one option." :
+      `Enter a whole number from ${input.min} to ${input.max} for ${fieldLabels.get(input.name).toLowerCase()}.`;
+    return flag(input, q.querySelector(".error"), message);
+  }
+  return true;
+}
+
+form.addEventListener("input", event => {
+  const input = event.target;
+  unsaved = true;
+  finished = null;
+  $("#save").disabled = false;
+  $("#notice").textContent = "";
+  if (input === participant) updateDestination();
+  if (input.type === "range" || input.type === "number") syncRating(input);
+  if (input.name === "limitations") {
+    if (input.checked) {
+      for (const box of limitations) {
+        if (box !== input && (input.value === "none" || box.value === "none")) box.checked = false;
+      }
+    }
+    otherText.disabled = !limitations.some(box => box.value === "other" && box.checked);
+    $("#other").hidden = otherText.disabled;
+  }
+  clearError(input.closest(".question") || participant.parentElement);
+  update();
+});
+
+function record() {
+  const data = new FormData(form);
+  const answer = {user_id: participant.value.trim(), finished_utc: finished,
+                  questionnaire_version: "post_session_v3",
+                  workload_rating_step: workloadScale.step,
+                  study_rating_min: studyScale.min, study_rating_max: studyScale.max};
+  for (const key of fieldLabels.keys()) {
+    const value = data.get(key);
+    if (key === "limitations") answer[key] = data.getAll(key);
+    else if (form.elements.namedItem(key).type === "number") answer[key] = Number(value);
+    else answer[key] = value ?? "";
+  }
+  // The performance scale already runs from perfect (0) to failure (100).
+  answer.raw_tlx_mean = tlx.reduce((sum, [name]) => sum + answer[name], 0) / tlx.length;
+  return answer;
+}
+
+function review() {
+  if (!validate(required)) return;
+  const answers = record();
+  const content = $("#review");
+  content.replaceChildren();
+  pages.slice(0, -1).forEach((page, i) => {
+    const section = document.createElement("div");
+    section.className = "summary";
+    section.innerHTML = `<button type="button" class="edit" aria-label="Edit ${sections[i][0]}">Edit</button>
+      <h2>${sections[i][1]}</h2><dl></dl>`;
+    section.querySelector("button").addEventListener("click", () => show(i));
+    for (const [name, label] of fieldLabels) {
+      if (!page.querySelector(`[name="${name}"]`) || (name === "limitations_other" && otherText.disabled)) continue;
+      const value = answers[name];
+      let display = value;
+      if (name === "easier_object") display = preference[value];
+      else if (name === "limitations") display = value.map(key => limits[key]).join(", ");
+      else if (name === "performance") display = value + " / 100 (0 = perfect, 100 = failure)";
+      else if (typeof value === "number") display = value + " / " + form.elements.namedItem(name).max;
+      const dt = document.createElement("dt");
+      const dd = document.createElement("dd");
+      dt.textContent = label;
+      dd.textContent = String(display).trim() || "Skipped";
+      section.querySelector("dl").append(dt, dd);
+    }
+    content.append(section);
+  });
+  show(pages.length - 1);
+}
+
+function csvCell(value) {
+  let text = Array.isArray(value) ? value.join("|") : String(value);
+  // Keep participant-entered formulas inert in spreadsheet applications.
+  if (typeof value === "string" && /^\s*[=+@-]/.test(text)) text = "'" + text;
+  return '"' + text.replaceAll('"', '""') + '"';
+}
+
+function responseFile(answers, format) {
+  const json = format === "json";
+  const contents = json ? JSON.stringify(answers, null, 2) + "\n" :
+    "\uFEFF" + Object.keys(answers).join(",") + "\r\n" + Object.values(answers).map(csvCell).join(",") + "\r\n";
+  return new Blob([contents], {type: json ? "application/json" : "text/csv;charset=utf-8"});
+}
+
+async function writePair(directory, answers) {
+  // Reserve the same suffix for both formats, including after a partial prior save.
+  const existing = new Set();
+  for await (const name of directory.keys()) existing.add(name);
+  let names;
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? "" : "_" + String(n).padStart(2, "0");
+    names = ["csv", "json"].map(ext => `questionnaire${suffix}.${ext}`);
+    if (names.every(name => !existing.has(name))) break;
+  }
+  const created = [];
+  try {
+    for (const name of names) {
+      const handle = await directory.getFileHandle(name, {create: true});
+      if ((await handle.getFile()).size) throw new Error("File already exists.");
+      created.push(name);
+      const stream = await handle.createWritable();
+      await responseFile(answers, name.split(".").pop()).stream().pipeTo(stream);
+    }
+  } catch (error) {
+    // Leave previous submissions intact if either write fails.
+    await Promise.allSettled(created.map(name => directory.removeEntry(name)));
+    throw error;
+  }
+  return names;
+}
+
+async function saveQuestionnaire() {
+  if (!validate(required)) return;
+  const button = $("#save");
+  const notice = $("#notice");
+  button.disabled = true;
+  form.inert = true;
+  unsaved = true;
+  notice.classList.remove("error");
+  notice.textContent = "Saving both files…";
+  try {
+    if (!studyRoot) {
+      const selected = await window.showDirectoryPicker({id: "finger-study-data", mode: "readwrite"});
+      if (selected.name !== "User_Study_Data") {
+        notice.classList.add("error");
+        notice.textContent = "Nothing was saved. Select the User_Study_Data folder inside the project.";
+        return;
+      }
+      studyRoot = selected;
+    }
+    finished ??= new Date().toISOString();
+    const answers = record();
+    const folder = participantFolder(answers.user_id);
+    const person = await studyRoot.getDirectoryHandle(folder, {create: true});
+    const directory = await person.getDirectoryHandle("Questionnaire", {create: true});
+    // Serialize filename selection and writes across tabs on this computer.
+    const names = await navigator.locks.request("questionnaire-" + folder, () => writePair(directory, answers));
+    notice.textContent = `Saved ${names.join(" and ")} in User_Study_Data/${folder}/Questionnaire/`;
+    unsaved = false;
+  } catch (error) {
+    notice.classList.add("error");
+    notice.textContent = !studyRoot && error.name === "AbortError"
+      ? "Folder selection cancelled. Your answers are still in this tab."
+      : "Could not save both files. Check folder permissions and free space, then retry or download both copies.";
+    studyRoot = null;
+  } finally {
+    form.inert = false;
+    button.disabled = !unsaved;
+    updateDestination();
+  }
+}
+
+function download(format) {
+  if (!validate(required)) return;
+  finished ??= new Date().toISOString();
+  const answers = record();
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(responseFile(answers, format));
+  link.download = `${answers.user_id}_questionnaire_${finished.replace(/[-:.]/g, "")}.${format}`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  $("#notice").classList.remove("error");
+  $("#notice").textContent = "Check your downloads for " + link.download + " before starting over.";
+  unsaved = false;
+}
+
+$("#back").onclick = () => show(current - 1);
+$("#next").onclick = () => {
+  if (current === pages.length - 2) review();
+  else if (validate(required.filter(q => pages[current].contains(q)))) show(current + 1);
+};
+$("#save").onclick = saveQuestionnaire;
+$("#csv").onclick = () => download("csv");
+$("#json").onclick = () => download("json");
+$("#start-over").onclick = () => {
+  if (!confirm("Clear the participant ID and all answers in this tab? Saved files will stay on this device.")) return;
+  form.reset();
+  form.querySelectorAll('input[type="number"]').forEach(syncRating);
+  otherText.disabled = true;
+  $("#other").hidden = true;
+  $("#review").replaceChildren();
+  $("#notice").textContent = "";
+  $("#destination").textContent = "";
+  $("#save").disabled = false;
+  for (const q of [participant.parentElement, ...required]) clearError(q);
+  finished = null;
+  unsaved = false;
+  show(0, false);
+  participant.focus({preventScroll: true});
+};
+form.addEventListener("submit", event => event.preventDefault());
+window.addEventListener("beforeunload", event => {
+  if (unsaved) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
+show(0, false);
+</script>
+</body>
+</html>
