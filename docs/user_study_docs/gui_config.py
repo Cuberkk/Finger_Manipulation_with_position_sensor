@@ -73,6 +73,16 @@ SENSOR4_FROM_OBJECT = [
     [0.0, 0.0, -1.0],
 ]
 
+# Optional point transform from Sensor 4 to the object center frame, in mm.
+# [x_object, y_object, z_object, 1] = OBJECT_FROM_SENSOR4 @ [x_s4, y_s4, z_s4, 1].
+# The upper-left 3 by 3 block must equal the transpose of SENSOR4_FROM_OBJECT.
+OBJECT_FROM_SENSOR4 = [
+    [-0.5, 0.8660254037844386, 0.0, -1.651],
+    [0.8660254037844386, 0.5, 0.0, 2.860],
+    [0.0, 0.0, -1.0, 4.572],
+    [0.0, 0.0, 0.0, 1.0],
+]
+
 # Display-only rotation for both object sizes; restart the GUI after edits.
 # Rendering uses camera @ DISPLAY_INITIAL_ROTATION @ live_rotation about the model origin.
 # The mesh and task guides rotate together; axis error and accumulated angle are unchanged.

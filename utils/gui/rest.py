@@ -21,7 +21,8 @@ _OPTIONAL_SETTINGS = ("TF_WAIT_TOLERANCE_MS", "FORCE_LIMIT_N", "TORQUE_LIMIT_NMM
                       "RELEASE_FORCE_THRESHOLD_N", "PICKUP_SEC", "HOLD_NEUTRAL_SEC",
                       "AXIAL_ERROR_THRESHOLD_DEG", "AXIAL_ERROR_MAX_EXCEEDANCE_RATIO",
                       "DEMO_SENSOR4_ONLY", "formal_target_cycles", "training_target_cycles",
-                      "DISPLAY_INITIAL_ROTATION", "FINGER_FRAME_BIAS_BASE_FROM_FINGER")
+                      "DISPLAY_INITIAL_ROTATION", "FINGER_FRAME_BIAS_BASE_FROM_FINGER",
+                      "OBJECT_FROM_SENSOR4")
 _SETTING_NAMES = _KINDS + _STUDY_SETTINGS + _OPTIONAL_SETTINGS
 DEFAULT_TF_WAIT_TOLERANCE_MS = 500.0
 DEFAULT_FORCE_LIMIT_N = 10.0
@@ -101,6 +102,7 @@ class StudySettings:
     finger_frame_bias_base_from_finger: np.ndarray = field(
         default_factory=lambda: np.array(DEFAULT_FINGER_FRAME_BIAS_BASE_FROM_FINGER))
     pose_rate_hz: float = DEFAULT_POSE_RATE_HZ
+    object_from_sensor4: np.ndarray | None = None  # Homogeneous transform with translation in mm.
 
 
 _ARITHMETIC = {ast.Add: operator.add, ast.Sub: operator.sub,
@@ -217,10 +219,13 @@ def load_rest_times(path: str | Path) -> RestTimes:
     return _rest_times_from_values(_read_settings(path))
 
 
-def _rotation_setting(value, name: str) -> np.ndarray:
-    if (not isinstance(value, (list, tuple)) or len(value) != 3
-            or any(not isinstance(row, (list, tuple)) or len(row) != 3 for row in value)):
-        raise ValueError(f"{name} must be a 3 by 3 rotation matrix.")
+def _transform_setting(value, name: str, *, homogeneous: bool = False) -> np.ndarray:
+    """Validate a rotation or a homogeneous rigid transform without changing its units."""
+    size = 4 if homogeneous else 3
+    if (not isinstance(value, (list, tuple)) or len(value) != size
+            or any(not isinstance(row, (list, tuple)) or len(row) != size for row in value)):
+        kind = "4 by 4 homogeneous transform" if homogeneous else "3 by 3 rotation matrix"
+        raise ValueError(f"{name} must be a {kind}.")
     if any(isinstance(entry, bool) or not isinstance(entry, (int, float))
            for row in value for entry in row):
         raise ValueError(f"{name} must contain only finite real numbers.")
@@ -230,10 +235,13 @@ def _rotation_setting(value, name: str) -> np.ndarray:
         raise ValueError(f"{name} must contain only finite real numbers.") from exc
     if not np.all(np.isfinite(matrix)):
         raise ValueError(f"{name} must contain only finite real numbers.")
+    if homogeneous and not np.array_equal(matrix[3], [0, 0, 0, 1]):
+        raise ValueError(f"{name} must have last row [0, 0, 0, 1].")
+    rotation = matrix[:3, :3]
     with np.errstate(over="ignore", invalid="ignore"):
-        orthogonal = np.allclose(matrix.T @ matrix, np.eye(3), atol=1e-6, rtol=0)
-    if not orthogonal or not math.isclose(float(np.linalg.det(matrix)), 1.0, abs_tol=1e-6):
-        raise ValueError(f"{name} must be orthogonal with determinant +1.")
+        orthogonal = np.allclose(rotation.T @ rotation, np.eye(3), atol=1e-6, rtol=0)
+    if not orthogonal or not math.isclose(float(np.linalg.det(rotation)), 1.0, abs_tol=1e-6):
+        raise ValueError(f"The rotation in {name} must be orthogonal with determinant +1.")
     matrix.setflags(write=False)
     return matrix
 
@@ -296,12 +304,21 @@ def load_study_settings(path: str | Path) -> StudySettings:
     missing = set(_STUDY_SETTINGS) - values.keys()
     if missing:
         raise ValueError("Missing study settings: " + ", ".join(sorted(missing)) + ".")
+    sensor4_from_object = _transform_setting(values["SENSOR4_FROM_OBJECT"], "SENSOR4_FROM_OBJECT")
+    object_from_sensor4 = None
+    if "OBJECT_FROM_SENSOR4" in values:
+        object_from_sensor4 = _transform_setting(
+            values["OBJECT_FROM_SENSOR4"], "OBJECT_FROM_SENSOR4", homogeneous=True)
+        if not np.allclose(object_from_sensor4[:3, :3], sensor4_from_object.T, atol=1e-6, rtol=0):
+            raise ValueError("The rotation in OBJECT_FROM_SENSOR4 must equal the transpose of "
+                             "SENSOR4_FROM_OBJECT.")
     return StudySettings(
         rest_times=_rest_times_from_values(values),
-        sensor4_from_object=_rotation_setting(values["SENSOR4_FROM_OBJECT"], "SENSOR4_FROM_OBJECT"),
-        display_initial_rotation=_rotation_setting(
+        sensor4_from_object=sensor4_from_object,
+        object_from_sensor4=object_from_sensor4,
+        display_initial_rotation=_transform_setting(
             values.get("DISPLAY_INITIAL_ROTATION", np.eye(3).tolist()), "DISPLAY_INITIAL_ROTATION"),
-        finger_frame_bias_base_from_finger=_rotation_setting(
+        finger_frame_bias_base_from_finger=_transform_setting(
             values.get("FINGER_FRAME_BIAS_BASE_FROM_FINGER", DEFAULT_FINGER_FRAME_BIAS_BASE_FROM_FINGER),
             "FINGER_FRAME_BIAS_BASE_FROM_FINGER"),
         tf_wait_tolerance_ms=_tf_wait_tolerance_ms(

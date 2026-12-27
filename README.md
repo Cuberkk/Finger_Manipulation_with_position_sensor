@@ -813,6 +813,14 @@ T = [[-0.5,      sqrt(3)/2,  0],
      [ 0,        0,         -1]]
 ```
 
+The optional 4×4 `OBJECT_FROM_SENSOR4` maps points from Sensor 4 to the object
+center frame. Use millimetres for both the point and the translation column.
+The last column gives the Sensor 4 origin in object coordinates. The loader
+requires a proper rotation equal to `T.T` and a last row of `[0, 0, 0, 1]`.
+It exposes the read-only matrix as `settings.object_from_sensor4`, or `None`
+when omitted. The GUI still uses `SENSOR4_FROM_OBJECT` for rotations and
+records the original Sensor 4 pose.
+
 ### Orientation and Rotation Feedback
 
 The displayed mesh uses `M = T.T @ R_pickup.T @ Rt @ T`, where `R_pickup` is the sensor-4 rotation at pickup preparation start and `Rt` is its current rotation. Measurement uses its separate neutral reference `C = T.T @ R0.T @ Rt @ T`, with `R0` captured at the end of neutral preparation. Cycle counting uses consecutive poses: `D = C_previous.T @ C_current = T.T @ R_previous.T @ R_current @ T`. Each step's signed twist is measured about the previous object frame's task axis and added to the cycle angle in `rotation_progress.csv`. Thus yaw follows object Z even after object Z has tilted away from its initial direction. Start normally with `python -m utils.gui.study_gui`; no alignment argument is required. Trial metadata stores `object_to_sensor4_matrix`, `rotation_frame: "moving_object"`, `mesh_rotation_frame: "pickup_object"`, the pickup reference in `mesh_baseline_xyzw` and `mesh_baseline_source_timestamp_sec`, and the cycle-angle definition/reset policy. The existing `mesh_to_sensor4_matrix` field holds the same mounting rotation. `baseline_xyzw` still records measurement neutral, and `s4_raw_object_pose.csv` retains the original sensor-4 quaternions and position in `polhemus_base`.
