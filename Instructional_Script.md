@@ -67,11 +67,13 @@ the angle and dashed line during the first practice when they become visible.
 
 > The model on the screen moves with the object. Imagine a rod running through
 > the object along the solid arrow. Turn the object around that rod. The curved
-> arrow shows which way to turn first. We call that the positive direction.
+> arrow shows the positive direction. You can start each cycle in either
+> direction.
 >
 > We'll call your starting position neutral. Watch one full cycle. I start at
-> neutral, turn in the positive direction, come back through neutral, turn in
-> the opposite direction, then return to neutral. That's one cycle.
+> neutral, turn to one side, come back through neutral, turn to the other side
+> and return to neutral. That's one cycle. On the next cycle, I can start
+> the same way or go the other way first.
 >
 > The cycle angle shows a plus or minus sign as you turn. The small range
 > around zero is the neutral zone. Turn beyond that zone on each side. You
@@ -168,8 +170,8 @@ Use the matching prompt only when needed.
 
 **Cycle not counted**
 
-> That cycle didn't count. Try another full cycle from neutral, starting in
-> the positive direction. Keep the dashed line close to the solid arrow.
+> That cycle didn't count. Start again from neutral and turn either way
+> first. Keep the dashed line close to the solid arrow.
 
 **Object released**
 
@@ -183,8 +185,8 @@ Use the matching prompt only when needed.
 
 Once tracking recovers, point out the new neutral.
 
-> Tracking is back. This is your new neutral. Start a fresh cycle from here,
-> turning in the positive direction first. Your completed cycles still count.
+> Tracking is back. This is your new neutral. Start a fresh cycle from here
+> in either direction. Your completed cycles still count.
 
 **Discomfort or a request to stop**
 

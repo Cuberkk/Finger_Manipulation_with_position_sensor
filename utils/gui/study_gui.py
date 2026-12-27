@@ -1474,7 +1474,7 @@ class StudyApplication:
             self.axis_tracker = RotationAxisTracker(self.trial.axis) if self.trial.axis else None
             if self.axis_tracker is not None:
                 self.axis_tracker.update(np.eye(3), pose.source_timestamp)
-                # The captured baseline arms the first positive excursion.
+                # The captured baseline allows the first excursion in either direction.
                 self.counter.update(0.0, pose.source_timestamp, elapsed_sec=0.0)
             self.started = time.monotonic()
             self._neutral_reset_arrival = None
@@ -1499,8 +1499,10 @@ class StudyApplication:
                         "recording_kind": "trial", "target_cycles": self.target_cycles,
                         "neutral_deg": self.counter.neutral_deg,
                         "cycle_detection": "direction_sequence",
-                        "cycle_sequence": ["neutral", "positive", "neutral", "negative", "neutral"],
-                        "cycle_direction_definition": "positive > neutral_deg; negative < -neutral_deg; no target required",
+                        "cycle_sequence": ["neutral", "first_direction", "neutral", "opposite_direction", "neutral"],
+                        "cycle_direction_definition": (
+                            "The first exit from neutral sets the direction for each cycle. "
+                            "Positive > neutral_deg and negative < -neutral_deg, no target required."),
                         "rotation_cycle_quality": {
                             **self._cycle_quality_metadata(),
                             "enabled": bool(self.trial.axis),

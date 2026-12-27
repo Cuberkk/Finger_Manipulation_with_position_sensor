@@ -349,7 +349,7 @@ class RotationAxisTracker:
 
 
 class RotationCounter:
-    """Count neutral -> positive -> neutral -> negative -> neutral sequences.
+    """Count neutral -> either side -> neutral -> opposite side -> neutral.
 
     Angles may be unwrapped sums of moving-object task-axis increments.
     Positive and negative lie strictly outside the neutral band.
@@ -363,12 +363,14 @@ class RotationCounter:
     Completed attempts, including failures, retain their source-time boundaries.
     """
 
+    _OPPOSITE = {"positive": "negative", "negative": "positive"}
     _INSTRUCTIONS = {
         "seek_neutral": "Pass through neutral.",
+        "either_direction": "Rotate beyond the neutral band in either direction.",
         "positive": "Rotate in the positive direction beyond the neutral band.",
         "neutral_after_positive": "Pass through neutral.",
         "negative": "Rotate in the negative direction beyond the neutral band.",
-        "neutral_after_negative": "Return to neutral to finish the cycle.",
+        "neutral_after_negative": "Pass through neutral.",
         "complete": "All cycles complete.",
     }
 
@@ -394,7 +396,7 @@ class RotationCounter:
         self.phase = "seek_neutral"
         self._last_angle = None
         self._last_timestamp = None
-        self._clear_cycle_quality()
+        self._clear_attempt()
 
     @staticmethod
     def _quality_threshold(value, name: str, maximum: float) -> float:
@@ -421,7 +423,14 @@ class RotationCounter:
         return self.count >= self.target_cycles
 
     @property
+    def _returning_to_finish(self) -> bool:
+        return (self.first_direction is not None
+                and self.phase == f"neutral_after_{self._OPPOSITE[self.first_direction]}")
+
+    @property
     def instruction(self) -> str:
+        if self._returning_to_finish:
+            return "Return to neutral to finish the cycle."
         return self._INSTRUCTIONS[self.phase]
 
     @property
@@ -431,16 +440,18 @@ class RotationCounter:
     def _restart_partial(self):
         self.phase = "complete" if self.complete else "seek_neutral"
         self._last_angle = None
-        self._clear_cycle_quality()
+        self._clear_attempt()
 
-    def _clear_cycle_quality(self):
+    def _clear_attempt(self):
+        self.first_direction = None
         self._cycle_start_timestamp = None
         self._cycle_start_elapsed = None
         self._cycle_valid_samples = 0
         self._cycle_exceeding_samples = 0
 
     def _begin_cycle(self, timestamp: float, elapsed_sec: float | None):
-        self._clear_cycle_quality()
+        self._clear_attempt()
+        self.phase = "either_direction"
         self._cycle_start_timestamp = timestamp
         self._cycle_start_elapsed = elapsed_sec
 
@@ -468,6 +479,7 @@ class RotationCounter:
             self.count += 1
         self.cycle_results.append({
             "attempt_number": self.attempted_cycles + 1,
+            "first_direction": self.first_direction,
             "successful_cycle_number": None if failed else self.count,
             "failed": failed,
             "start_source_timestamp_sec": self._cycle_start_timestamp,
@@ -478,9 +490,9 @@ class RotationCounter:
             "exceeding_samples": self._cycle_exceeding_samples,
             "exceedance_ratio": ratio,
         })
-        self.phase = "complete" if self.complete else "positive"
         if self.complete:
-            self._clear_cycle_quality()
+            self.phase = "complete"
+            self._clear_attempt()
         else:
             # The neutral boundary starts the next attempt, but this pose's
             # error sample belongs only to the attempt that just ended.
@@ -543,21 +555,18 @@ class RotationCounter:
             self._add_axial_error(axial_error_deg)
         completed = False
         for zone in self._visited_zones(start, angle):
-            expected = self.phase if self.phase in ("negative", "positive") else "neutral"
-            if zone != expected:
-                continue
-            if self.phase == "neutral_after_negative":
-                completed = self._finish_cycle(time, elapsed)
-                if self.complete:
-                    break
-            else:
+            if zone == "neutral":
                 if self.phase == "seek_neutral":
                     self._begin_cycle(time, elapsed)
                     self._add_axial_error(axial_error_deg)
-                self.phase = {
-                    "seek_neutral": "positive",
-                    "positive": "neutral_after_positive",
-                    "neutral_after_positive": "negative",
-                    "negative": "neutral_after_negative",
-                }[self.phase]
+                elif self._returning_to_finish:
+                    completed = self._finish_cycle(time, elapsed)
+                    if self.complete:
+                        break
+                elif self.phase in ("neutral_after_positive", "neutral_after_negative"):
+                    self.phase = self._OPPOSITE[self.first_direction]
+            elif self.phase == "either_direction" or self.phase == zone:
+                if self.first_direction is None:
+                    self.first_direction = zone
+                self.phase = f"neutral_after_{zone}"
         return completed

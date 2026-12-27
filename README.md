@@ -483,7 +483,7 @@ In live mode, opening the GUI or selecting a user loads the first unfinished tri
 
 Practice and formal trials follow the selected user's set order. With the same object, the completed trial determines the rest duration. Changing tasks has no effect on the timer. Switching objects takes priority over either trial duration.
 
-Before each live practice or formal trial, complete a new **Force bias** and all three **finger frame biases**. The participant then presses **Space** or the advisor selects **Start trial**. Every trial starts with pickup and neutral preparation, then counts **neutral → positive → neutral → negative → neutral** cycles. The advisor can adjust **Neutral ±°**. There is no movement-range measurement or target-angle setting.
+Before each live practice or formal trial, complete a new **Force bias** and all three **finger frame biases**. The participant then presses **Space** or the advisor selects **Start trial**. After pickup and neutral preparation, each automatic cycle follows **neutral → either side → neutral → opposite side → neutral**. The participant can choose either starting direction on every cycle. The advisor can adjust **Neutral ±°**. There is no movement-range measurement or target-angle setting.
 
 Finger gaiting (`G`) uses the same object-Z angle and automatic cycle criteria as yaw. The researcher can also credit a cycle with **+1** during a gaiting trial; this clears the unfinished automatic sequence and preserves the angle reference.
 
@@ -529,10 +529,10 @@ passes. The angle threshold accepts 0–90°; the ratio accepts 0–1. The denom
 contains only samples with a defined axial error; low-motion, unavailable, and
 duplicate samples are excluded, so pauses cannot dilute the error fraction.
 With no valid error samples, the ratio is unavailable and this rule does not
-reject the cycle. The full neutral → positive → neutral → negative → neutral
-sequence is evaluated only when it completes. A cycle starts at the first
-neutral sample that arms counting, or at the preceding cycle's completion; the
-completion sample contributes to the ending cycle only. Tracking interruptions,
+reject the cycle. The GUI evaluates quality on the final return to neutral,
+regardless of which side the participant reached first. A cycle starts at the
+first neutral sample that arms counting or at the preceding cycle's completion.
+The completion sample contributes to the ending cycle only. Tracking interruptions,
 object release, and practice neutral resets discard unfinished cycle statistics.
 Automatically counted finger-gaiting cycles use this rule too. Manual **+1**
 credits do not use this rule.
@@ -604,7 +604,19 @@ Restart the GUI after edits. Zero skips the corresponding rest and fractional se
 
 The current [gui_config.py](docs/user_study_docs/gui_config.py) sets `formal_target_cycles = 5` and `training_target_cycles = 20` for formal and practice trials, respectively. Each value must be a positive integer. Restart the GUI after edits. Omitted values default independently to 20. Progress displays use the current trial's target. Session metadata records both configured values, and each trial records its actual `target_cycles`.
 
-Counting requires a complete rotation cycle: **neutral → positive → neutral → negative → neutral**. These zones use the signed sum of consecutive rotations about the moving task axis. Neutral defaults to the inclusive ±5° band; positive means strictly above +5°, and negative means strictly below −5°. No target angle or hold is required. The researcher can adjust the neutral band. Crossing neutral between adjacent valid angle samples also counts even if neither sample lands inside the band. Transitions follow their order along that sampled movement, so a fast neutral crossing can enter the next direction in the same update. The trial stops automatically at the configured number of successful cycles; stopping early also saves the recorded data. Tracking interruptions discard an unfinished cycle while retaining completed cycles; the first valid recovered pose establishes a new zero and starts a fresh sequence. Crossings are not inferred across tracking interruptions. Finger gaiting uses the same accumulated object-Z angle and automatic sequence as yaw. Its automatic and manual **+1** credits share the configured cycle target; either method can finish the trial.
+The cycle angle sums signed rotations about the moving task axis. Each automatic
+cycle starts at neutral. The first movement strictly beyond either edge of the
+configured neutral band sets the starting direction for that cycle. With the
+default band, both −5° and +5° are still neutral. The participant must then pass
+through neutral, move beyond the opposite edge of the band and return to neutral.
+No target angle or hold is required.
+Both sequences count, and the starting direction can stay the same or change
+on the next cycle.
+
+- **Neutral → positive → neutral → negative → neutral**
+- **Neutral → negative → neutral → positive → neutral**
+
+Crossing neutral between adjacent valid angle samples also counts even if neither sample lands inside the band. Transitions follow their order along that sampled movement, so a fast neutral crossing can enter the next direction in the same update. The trial stops automatically at the configured number of successful cycles. Stopping early also saves the recorded data. Tracking interruptions discard an unfinished cycle while retaining completed cycles. The first valid recovered pose establishes a new zero and starts a fresh sequence. Crossings are not inferred across tracking interruptions. Finger gaiting uses the same accumulated object-Z angle and automatic sequence as yaw. Its automatic and manual **+1** credits share the configured cycle target. Either method can finish the trial.
 
 ### Object Release
 
@@ -831,10 +843,13 @@ Axis error and accumulated angle use the moving object axes: `D = T.T @ R_previo
 
 Axis error is unavailable when the inter-sample rotation is below 0.05°, matching the existing RViz minimum-motion setting. This is a motion threshold, not a calibrated noise bound. Small valid angle increments still contribute to the cycle and accumulated angles. Duplicate timestamps are ignored. A gap above 0.5 seconds, backwards/invalid samples, tracking loss, or a pose-queue overflow breaks the adjacent-sample reference. The cycle angle is re-zeroed at the first valid recovered pose, while the trial's accumulated angle retains the sum of observed intervals and is marked **partial**. Trial metadata records the method, thresholds, accumulated angle, and continuity. Axis error is feedback; cycle progression uses crossings of the local task-angle zones. Finger gaiting measures axis error and accumulated angle about object Z using the same method as yaw.
 
-Cycle progression uses task-axis angle, neutral/direction crossings, and tracking
-continuity. Completed automatic cycles also pass the axial-error fraction rule
-described above. Trial metadata records `cycle_detection: "direction_sequence"`, the
-cycle sequence, direction-zone definition, and the applied quality thresholds.
+Trial metadata retains `cycle_detection: "direction_sequence"`, the direction-zone
+definition and the applied quality thresholds. New recordings store
+`cycle_sequence` as `["neutral", "first_direction", "neutral", "opposite_direction", "neutral"]`.
+For each completed automatic attempt, including a failed one,
+`cycle_results[].first_direction` records `"positive"` or `"negative"`.
+Older recordings store a fixed positive-first sequence in `cycle_sequence`
+and may lack the per-attempt field.
 
 ## GUI Data Saving
 
@@ -988,6 +1003,8 @@ Legacy datasets may use `data/{rotation axis}/test_{number}/` with `raw_data.csv
 Start Jupyter from the repository root or `data_process/`, and open the appropriate notebook:
 
 - [Single-trial Polhemus force analysis](data_process/single_case_polhemus_force_data_analysis.ipynb)
+- [Synchronize finger forces for one participant](data_process/synchronize_finger_forces.ipynb)
+- [PCA of synchronized finger forces](data_process/synced_force_pca.ipynb)
 - [Multi-trial Polhemus force analysis](data_process/serial_polhemus_force_data_analysis.ipynb)
 - [Single-trial object-origin pipeline analysis](data_process/single_case_object_origin_force_data_analysis.ipynb)
 - [Multi-trial object-origin pipeline analysis](data_process/serial_object_origin_force_data_analysis.ipynb)
@@ -995,7 +1012,11 @@ Start Jupyter from the repository root or `data_process/`, and open the appropri
 
 For GUI recordings, open the single-trial Polhemus notebook and run the setup cell. Under **Select a recording**, set `USER`, `DIAMETER_MM`, `TASK`, and `TRIAL` (a task-local number or `"Practice"`). Rerun that cell to switch trials. The viewer reads the active recording under `User_Study_Data/`. Finger forces, rotation angle and valid rotation-axis errors share the Sensor 4 trial time origin. Colored bands mark timed attempts, hatching marks failed attempts and triangles mark grip-release detections. The viewer does not write data files.
 
-The optional standalone section (`RUN_LEGACY_ANALYSIS = True`) and the other force analysis notebooks use `data/user_{number}/{diameter}mm/{task}/trial_{number}/`. Synchronized and segmented files remain under `data/`, and exported PCA figures are saved to `data/analysis_results/`.
+For batch synchronization, set `USER` and `INCLUDE_PRACTICE` in the synchronization notebook and run all cells. Each active, completed trial uses the original timestamps of the slowest stream among the three finger forces and Sensor 4 pose. The notebook linearly interpolates forces within the common time interval and saves nine components in `data_process/SyncedData/<participant>/<diameter>/<task>/<trial folder>/synced_forces.csv`. The participant's `sync_summary.csv` lists the rates, reference, row counts and output paths for the most recent run.
+
+For task-level PCA, run the synchronization notebook first. In the PCA notebook, choose `USER` and `DIAMETER_MM` and run all cells. The default keeps successful cycles from formal trials and weights each trial covariance equally. Set `SUCCESSFUL_CYCLES_ONLY = False` to analyze complete force rows across each full formal trial. The notebook shows variance, signed component weights, trial scores and a separate held-out task comparison. It uses the synchronized sample times without further filtering or cycle resampling.
+
+The optional standalone section (`RUN_LEGACY_ANALYSIS = True`) and the standalone force analysis notebooks use `data/user_{number}/{diameter}mm/{task}/trial_{number}/`. Their synchronized and segmented files remain under `data/`, and exported PCA figures are saved to `data/analysis_results/`.
 
 In the single-trial PCA routines, combined force and torque data is normalized with `StandardScaler` before PCA. Force-only analysis leaves scaling disabled to preserve the physical magnitude relationships.
 
