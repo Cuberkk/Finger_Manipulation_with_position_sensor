@@ -219,6 +219,8 @@ User_Study_Data/demo/
 /data/**/Practice_*/
 /data/**/User*_TrialP[0-9]*_*/
 tests/
+# Local Codex tests and fixtures
+/codex_tests/
 AGENTS.md
 docs/technical_docs
 User_Study_Data/User001/SessionMetadata

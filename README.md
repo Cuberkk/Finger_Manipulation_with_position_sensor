@@ -993,9 +993,9 @@ Start Jupyter from the repository root or `data_process/`, and open the appropri
 - [Multi-trial object-origin pipeline analysis](data_process/serial_object_origin_force_data_analysis.ipynb)
 - [Exploratory notebook](data_process/test.ipynb)
 
-Run the path setup cell first, then set the participant, diameter, task, and trial variables in the notebook. Paths resolve to the repository's `data/` directory. Synchronized and segmented files remain under `data/`, and exported PCA figures are saved to `data/analysis_results/`.
+For GUI recordings, open the single-trial Polhemus notebook and run the setup cell. Under **Select a recording**, set `USER`, `DIAMETER_MM`, `TASK`, and `TRIAL` (a task-local number or `"Practice"`). Rerun that cell to switch trials. The viewer reads the active recording under `User_Study_Data/`. Finger forces, rotation angle and valid rotation-axis errors share the Sensor 4 trial time origin. Colored bands mark timed attempts, hatching marks failed attempts and triangles mark grip-release detections. The viewer does not write data files.
 
-The notebooks currently build paths for the standalone recorders' `data/user_{number}/{diameter}mm/{task}/trial_{number}/` layout. To analyze a new GUI recording, update the notebook's input paths to the selected participant/size/task/trial folder under `User_Study_Data/`.
+The optional standalone section (`RUN_LEGACY_ANALYSIS = True`) and the other force analysis notebooks use `data/user_{number}/{diameter}mm/{task}/trial_{number}/`. Synchronized and segmented files remain under `data/`, and exported PCA figures are saved to `data/analysis_results/`.
 
 In the single-trial PCA routines, combined force and torque data is normalized with `StandardScaler` before PCA. Force-only analysis leaves scaling disabled to preserve the physical magnitude relationships.
 

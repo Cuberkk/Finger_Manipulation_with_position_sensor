@@ -54,6 +54,7 @@ class CentralBiasManager:
         self._latest = {}
         self._last_stamps = {}
         self._samples = {sensor: [] for sensor in SENSORS}
+        self._receipt_ages = {sensor: [] for sensor in SENSORS}
         self._request_wall = self._request_mono = None
         self._start_wall = self._end_wall = None
         self._start_mono = self._end_mono = None
@@ -100,6 +101,7 @@ class CentralBiasManager:
         self._start_wall = self._end_wall = None
         self._start_mono = self._end_mono = None
         self._samples = {sensor: [] for sensor in SENSORS}
+        self._receipt_ages = {sensor: [] for sensor in SENSORS}
         # A deliberate new tare also recovers from corrected/backwards host
         # clocks and requires new packets from all sources before warmup.
         self._latest.clear()
@@ -152,6 +154,7 @@ class CentralBiasManager:
                     and self._start_wall <= stamp <= self._end_wall
                     and now_monotonic - self._request_mono < self.timeout):
                 self._samples[sensor].append(np.r_[stamp, values])
+                self._receipt_ages[sensor].append(age_sec)
             return None
         if self.ready:
             return values - self._biases[sensor]
@@ -205,14 +208,22 @@ class CentralBiasManager:
                 return self._fail(f"sensor{sensor}: tracking the bias window failed due to a source data gap.")
         with np.errstate(over="ignore", invalid="ignore"):
             biases = {sensor: rows[:, 1:].mean(axis=0) for sensor, rows in samples.items()}
+            noise = {sensor: rows[:, 1:].std(axis=0, ddof=1) for sensor, rows in samples.items()}
         if not all(np.isfinite(values).all() for values in biases.values()):
             return self._fail("Bias calculation produced invalid values.")
+        if not all(np.isfinite(values).all() for values in noise.values()):
+            return self._fail("Bias variability calculation produced invalid values.")
         metadata = {
             "data_kind": "calibrated_uncorrected_wrench", "force_unit": "N", "torque_unit": "N-mm",
             "bias_time_sec": self.duration, "warmup_sec": self.warmup,
             "window_start_unix_sec": self._start_wall, "window_end_unix_sec": self._end_wall,
             "elapsed_sec": elapsed,
             "sample_counts": {str(sensor): len(rows) for sensor, rows in samples.items()},
+            "unloaded_sample_std": {str(sensor): values.tolist() for sensor, values in noise.items()},
+            # Includes transport and scheduling delay. Never apply as a clock correction.
+            "median_receipt_minus_source_sec": {
+                str(sensor): float(np.median(ages)) for sensor, ages in self._receipt_ages.items()
+            },
             "timestamp_semantics": "source_host_read_completion",
         }
         try:

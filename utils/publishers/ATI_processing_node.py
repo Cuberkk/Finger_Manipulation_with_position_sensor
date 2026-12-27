@@ -87,6 +87,7 @@ class ATIProcessingNode(Node):
         self.rot_obj_force = {sensor: ati_to_object_rotation(sensor) for sensor in SENSORS}
         self.finger_frames = {
             sensor: {"sensor_frame": f"sensor{sensor}", "finger_frame": SENSOR_FINGERS[sensor],
+                     "sensor4_from_ati_rotation": self.rot_obj_force[sensor].tolist(),
                      "finger_from_sensor": np.eye(3).tolist(), "base_from_finger_at_bias": None,
                      "translation_m": [0.0, 0.0, 0.0], "source_timestamp_sec": 0.0,
                      "calibrated_at_unix_sec": None, "generation": 0}
@@ -315,6 +316,7 @@ class ATIProcessingNode(Node):
             previous = self.finger_frames[sensor]
             frame = {
                 "sensor_frame": f"sensor{sensor}", "finger_frame": SENSOR_FINGERS[sensor],
+                "sensor4_from_ati_rotation": self.rot_obj_force[sensor].tolist(),
                 "finger_from_sensor": finger_from_sensor.tolist(),
                 "base_from_finger_at_bias": self.platform_base_from_finger.tolist(),
                 "translation_m": [0.0, 0.0, 0.0], "source_timestamp_sec": stamp,

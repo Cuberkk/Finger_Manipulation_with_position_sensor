@@ -157,6 +157,10 @@ class StudyApplication:
             "force_source": "disabled" if self.sensor4_only else "simulated" if args.demo else "live",
             "configured_tf_wait_tolerance_ms": settings.tf_wait_tolerance_ms,
             "configured_pose_rate_hz": settings.pose_rate_hz,
+            "configured_nidaq_sample_rate_hz": settings.nidaq_sample_rate_hz,
+            "configured_labjack_sample_rate_hz": settings.labjack_sample_rate_hz,
+            "configured_object_from_sensor4_mm": (settings.object_from_sensor4.tolist()
+                                                  if settings.object_from_sensor4 is not None else None),
             "release_force_threshold_n": settings.release_force_threshold_n,
             "rotation_cycle_quality": self._cycle_quality_metadata(),
             "preparation_seconds": {"pickup": self.pickup_sec, "hold_neutral": self.hold_neutral_sec},
@@ -1228,6 +1232,12 @@ class StudyApplication:
                         and self._requires_trial_force_bias(target)
                         and not self._trial_force_bias_ready(target, force_bias=status)):
                     text = "New Force bias required before this trial · unload sensors and click Force bias."
+                ages = (status.get("bias_metadata") or {}).get("median_receipt_minus_source_sec")
+                if isinstance(ages, dict) and all(type(ages.get(k)) in (int, float) for k in ("1", "2", "3")):
+                    delays = [ages[k] * 1000 for k in ("1", "2", "3")]
+                    if min(delays) < -10 or max(delays) - min(delays) > 10:
+                        readings = " / ".join(f"{x:+.1f}" for x in delays)
+                        text = f"Check clocks and latency · S1 / S2 / S3 receipt minus source {readings} ms · {text}"
             else:
                 text = "Force bias needed · keep sensors unloaded and click Force bias."
         if getattr(self, "force_bias_label", None) is not None:
@@ -1907,6 +1917,26 @@ class StudyApplication:
             self.quality_issues.append("orientation queue overflow")
         if getattr(self, "_force_release_event_drops", 0):
             self.quality_issues.append("force-release event queue overflow")
+        timing = getattr(self.bridge, "stream_timing", None)
+        if not isinstance(timing, dict):
+            timing = {}
+        if timing:
+            reference = timing["pose_sensor4"]
+            for name, stream in timing.items():
+                if not stream["count"]:
+                    self.quality_issues.append(f"{name} missing")
+                    continue
+                if stream["nonincreasing_count"]:
+                    self.quality_issues.append(f"{name} nonincreasing timestamps")
+                if stream["max_source_gap_sec"] > STALE_SEC:
+                    self.quality_issues.append(f"{name} source gap over {STALE_SEC:g} s")
+                if reference["count"]:
+                    if stream["first_source_timestamp_sec"] - reference["first_source_timestamp_sec"] > STALE_SEC:
+                        self.quality_issues.append(f"{name} started late relative to Sensor 4")
+                    if reference["last_source_timestamp_sec"] - stream["last_source_timestamp_sec"] > STALE_SEC:
+                        self.quality_issues.append(f"{name} ended early relative to Sensor 4")
+                if stream.get("min_receipt_minus_source_sec", 0) < -0.010:
+                    self.quality_issues.append(f"{name} timestamp over 10 ms ahead of GUI clock")
         if self.count >= self.target_cycles and result in ("stopped", "closed", "interrupted", "terminated"):
             result = "completed"
         try:
@@ -1937,6 +1967,7 @@ class StudyApplication:
                                    "notes": notes, "tracking_interruptions": self.tracking_interruptions,
                                    "ft_interruptions": dict(self.ft_interruptions), "ft_stale_at_finish": dict(self.ft_stale),
                                    "quality_issues": self.quality_issues,
+                                   "stream_timing": timing,
                                    "acquisition_counters_end": end_counters})
         self.state = "saving"
         if update_ui:
@@ -1958,6 +1989,7 @@ class StudyApplication:
         self._update_study_progress(writer)
         incomplete = [f for f in FINGERS if writer.counts[f] == 0 and not self.sensor4_only]
         incomplete_raw = [f for f in FINGERS if writer.raw_counts[f] == 0 and not self.sensor4_only]
+        self._review_data = False
         if writer.error:
             self.status_label.set("SAVE ERROR")
             self.notice.set("Recording error: " + writer.error)
@@ -1967,6 +1999,7 @@ class StudyApplication:
                                   "DEMO PREVIEW · STOPPED")
             self.notice.set("Demo preview finished. No data files were written.")
         elif writer.overflows or incomplete or incomplete_raw or self.quality_issues:
+            self._review_data = True
             self.status_label.set("SAVED · REVIEW DATA")
             issues = list(self.quality_issues)
             if writer.overflows:
@@ -2005,7 +2038,8 @@ class StudyApplication:
         self.rest_view.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.rest_view.lift()
         prefix = "Data saved." if getattr(self.writer, "recording_enabled", True) else "Demo preview finished."
-        self.notice.set(f"{prefix} {REST_TITLES[spec.kind]} for {spec.total_sec} seconds.")
+        if not getattr(self, "_review_data", False):
+            self.notice.set(f"{prefix} {REST_TITLES[spec.kind]} for {spec.total_sec} seconds.")
         self.set_controls()
         self._update_rest(now)
         return True
@@ -2018,8 +2052,9 @@ class StudyApplication:
             status = status._replace(remaining=0, complete=True)
         if self.state == "resting" and status.complete:
             self.state = "finished"
-            self.notice.set("Rest skipped. Press SPACE when ready for the next trial." if self.rest_skipped else
-                            "Rest complete. Press SPACE in the participant window when ready for the next trial.")
+            if not getattr(self, "_review_data", False):
+                self.notice.set("Rest skipped. Press SPACE when ready for the next trial." if self.rest_skipped else
+                                "Rest complete. Press SPACE in the participant window when ready for the next trial.")
             self.set_controls()
         upcoming = self.trials[self.rest_next_index]
         next_label = f"Next: {TASK_NAMES[upcoming.task]} · {upcoming.diameter_mm} mm · {upcoming.code}"
@@ -2048,8 +2083,8 @@ class StudyApplication:
             instruction=instruction,
             skipped=self.rest_skipped,
         )
-        self.status_label.set("REST SKIPPED" if self.rest_skipped else "REST COMPLETE" if status.complete else
-                              f"REST · {status.remaining} s remaining")
+        label = "REST SKIPPED" if self.rest_skipped else "REST COMPLETE" if status.complete else f"REST · {status.remaining} s remaining"
+        self.status_label.set(f"REVIEW DATA · {label}" if getattr(self, "_review_data", False) else label)
 
     def _clear_rest(self):
         if self.rest_screen_visible:
@@ -2112,8 +2147,14 @@ class StudyApplication:
             fresh = item["value"] is not None and now - item["arrival"] <= STALE_SEC
             values = item["value"][:3] if fresh else None
             self.charts[finger].draw(values)
-            self.chart_status[finger].set("N/A · Sensor 4 test · ATI disabled" if self.sensor4_only else
-                                          f"Live  ·  {item['rate']:.0f} Hz" if fresh else "Offline · waiting for force")
+            label = ("N/A · Sensor 4 test · ATI disabled" if self.sensor4_only else
+                     f"Live  ·  {item['rate']:.0f} Hz" if fresh else "Offline · waiting for force")
+            if not self.args.demo:
+                missing = [name for key, name in (("raw_arrival", "raw F/T"), ("pose_arrival", "pose"))
+                           if key in item and (item[key] is None or now - item[key] > STALE_SEC)]
+                if missing:
+                    label += " · Missing " + " and ".join(missing)
+            self.chart_status[finger].set(label)
         self._refresh_waveforms(now, force_bias=snapshot.get("force_bias"))
         while not self.events.empty():
             level, message = self.events.get_nowait()

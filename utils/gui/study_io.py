@@ -89,11 +89,14 @@ def _finger_frame_records(values):
                 or type(frame.get("generation")) is not int or frame["generation"] < 0
                 or frame.get("translation_m") != [0.0, 0.0, 0.0]):
             raise ValueError("Invalid finger frame identity or translation.")
-        rotation = np.asarray(frame.get("finger_from_sensor"), dtype=float)
-        if (rotation.shape != (3, 3) or not np.isfinite(rotation).all()
-                or not np.allclose(rotation.T @ rotation, np.eye(3), atol=1e-6, rtol=0)
-                or not math.isclose(float(np.linalg.det(rotation)), 1., abs_tol=1e-6)):
-            raise ValueError("Finger frame offset must be a proper rotation.")
+        for key in ("finger_from_sensor", "sensor4_from_ati_rotation"):
+            if key == "sensor4_from_ati_rotation" and key not in frame:
+                continue  # Older processors report only the finger offset.
+            rotation = np.asarray(frame.get(key), dtype=float)
+            if (rotation.shape != (3, 3) or not np.isfinite(rotation).all()
+                    or not np.allclose(rotation.T @ rotation, np.eye(3), atol=1e-6, rtol=0)
+                    or not math.isclose(float(np.linalg.det(rotation)), 1., abs_tol=1e-6)):
+                raise ValueError(f"{key} must be a proper rotation.")
     return _bias_metadata(values)
 
 
@@ -565,9 +568,11 @@ class ROSBridge:
             (kind, finger) for kind in ("raw", "force") for finger in FINGERS
         )
         self.pose = None
+        self.finger_pose_arrivals = dict.fromkeys(FINGERS)
         self.poses = deque(maxlen=3000)
         self.pose_drops = 0
         self.writer = None
+        self.stream_timing = {}
         self.release_force_threshold_n = release_force_threshold_n
         self._force_release_events = deque(maxlen=4096)
         self._force_release_drops = 0
@@ -604,7 +609,24 @@ class ROSBridge:
         self.thread = threading.Thread(target=self._run, daemon=True, name="study-ros")
         self.thread.start()
 
+    def _track_timing_locked(self, name, stamp, receipt=None):
+        """Track accepted rows only. Detaching the writer freezes this trial's summary."""
+        entry = self.stream_timing[name]
+        previous = entry["last_source_timestamp_sec"]
+        if previous is None:
+            entry["first_source_timestamp_sec"] = stamp
+        else:
+            entry["nonincreasing_count"] += int(stamp <= previous)
+            entry["max_source_gap_sec"] = max(entry["max_source_gap_sec"], stamp - previous)
+        entry["last_source_timestamp_sec"] = stamp
+        entry["count"] += 1
+        if receipt is not None:
+            delay = receipt - stamp
+            for field, extreme in (("min_receipt_minus_source_sec", min), ("max_receipt_minus_source_sec", max)):
+                entry[field] = delay if previous is None else extreme(entry[field], delay)
+
     def sample_force(self, kind, finger, data, arrival=None):
+        receipt = time.time() if kind == "raw" and not self.demo else None
         arrival = time.monotonic() if arrival is None else arrival
         key = kind, finger
         if key not in self.values:
@@ -629,7 +651,8 @@ class ROSBridge:
                 key, ForceHistorySample(arrival, values[-1], values[:-1])
             )
             if self.writer:
-                self.writer.add(kind, finger, (values[-1], *values[:-1]))
+                if self.writer.add(kind, finger, (values[-1], *values[:-1])) and not self.demo:
+                    self._track_timing_locked(f"{kind}_{finger}", values[-1], receipt)
                 if kind == "force":
                     self._observe_force_release_locked(arrival)
 
@@ -713,8 +736,11 @@ class ROSBridge:
                 if len(self.poses) == self.poses.maxlen:
                     self.pose_drops += 1
                 self.poses.append(sample)
+            elif position is not None:
+                self.finger_pose_arrivals[finger] = arrival
             if self.writer:
-                self.writer.add("pose", finger, (sample.source_timestamp, *quaternion, *sample.position))
+                if self.writer.add("pose", finger, (sample.source_timestamp, *quaternion, *sample.position)) and not self.demo:
+                    self._track_timing_locked(f"pose_{finger or 'sensor4'}", sample.source_timestamp)
 
     def snapshot(self):
         with self.lock:
@@ -723,7 +749,9 @@ class ROSBridge:
                 key = "force", finger
                 arrivals = self.rates[key]
                 rate = (len(arrivals) - 1) / (arrivals[-1] - arrivals[0]) if len(arrivals) > 1 and arrivals[-1] > arrivals[0] else 0.0
-                fingers[finger] = {"value": self.values[key], "arrival": self.times[key], "rate": rate}
+                fingers[finger] = {"value": self.values[key], "arrival": self.times[key], "rate": rate,
+                                   "raw_arrival": self.times["raw", finger],
+                                   "pose_arrival": self.finger_pose_arrivals[finger]}
             return {"fingers": fingers, "pose": self.pose, "pose_drops": self.pose_drops,
                     "force_release_events_supported": True,
                     "error": self.error, "force_bias": self._force_bias_snapshot_locked(time.monotonic()),
@@ -1115,6 +1143,21 @@ class ROSBridge:
                                for field in ("processor_id", "generation", "request_id", "biases", "finger_frames"))):
                     raise ValueError("Force bias or finger frame calibration changed before recording started; retry to capture the current offsets.")
             self.poses.clear()
+            if not self.demo:
+                names = [f"{kind}_{finger}" for kind, finger in self.values]
+                names.extend(f"pose_{finger or 'sensor4'}" for finger in POSE_FILES)
+                self.stream_timing = {
+                    name: {"count": 0, "first_source_timestamp_sec": None, "last_source_timestamp_sec": None,
+                           "max_source_gap_sec": 0.0, "nonincreasing_count": 0}
+                    for name in names
+                }
+                for finger in FINGERS:
+                    self.stream_timing[f"raw_{finger}"].update(
+                        min_receipt_minus_source_sec=None, max_receipt_minus_source_sec=None)
+                # The GUI enqueues the neutral Sensor 4 row before attaching the bridge.
+                stamp = getattr(writer, "metadata", {}).get("baseline_source_timestamp_sec")
+                if isinstance(stamp, (float, int)):
+                    self._track_timing_locked("pose_sensor4", stamp)
             self.writer = writer
             self._force_release_events.clear()
             self._force_release_drops = 0
