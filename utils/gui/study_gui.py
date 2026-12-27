@@ -8,6 +8,7 @@ from dataclasses import asdict
 from datetime import datetime
 import json
 import math
+import os
 from pathlib import Path
 import queue
 import sys
@@ -15,6 +16,10 @@ import time
 import tkinter as tk
 from tkinter import ttk
 from zoneinfo import ZoneInfo
+
+if __name__ == "__main__":
+    # Limit mesh rendering before NumPy initializes OpenBLAS so ROS callbacks keep up.
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
 
 import numpy as np
 

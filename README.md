@@ -481,6 +481,8 @@ Default data and calibration paths are resolved from the repository location, in
 
 See the [startup commands](#launch-before-the-live-gui) for live mode or [Demo GUI](#demo-gui) for simulation.
 
+The GUI sets `OPENBLAS_NUM_THREADS=1` before loading NumPy in both live and demo modes. This reduces CPU contention between 3D rendering and sensor callbacks. Publishers started in separate terminals keep their own settings.
+
 The GUI opens separate researcher and participant windows. Demo mode runs with Tkinter, NumPy and Pillow on a graphical desktop, generates simulated force/torque and tracking data, and saves it under `User_Study_Data/demo/` by default. Live mode uses the central processor's output and the Polhemus TF stream. The GUI records its own data. The standalone recorders are optional for this workflow.
 
 In **demo mode**, the advisor has a **DEMO · DATA SAVING** row directly below the User ID / Trial controls at the top. Its **Save data (CSV + metadata)** checkbox is checked by default. Uncheck it to test the complete workflow without creating session folders, CSV files, or metadata files. The choice applies to the next practice or measured trial and is locked during preparation, measurement, and saving; it can be changed during rest. The interface labels demo trials with recording disabled as **DEMO PREVIEW**. Live practice and measured trials always record data. Restart the GUI after updating the code, using `python -m utils.gui.study_gui --demo`, to load the current interface.
