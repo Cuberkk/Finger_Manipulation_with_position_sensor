@@ -1,6 +1,6 @@
 """Read-only checks for live GUI recordings. Run after the writer has finished.
 
-Run python -m utils.diagnostics.study_recording User_Study_Data/User001
+Run python -m utils.diagnostics.study_recording User_Study_Data/User01
 or pass a single trial directory. Review flags do not exclude or edit trials.
 """
 
@@ -16,7 +16,7 @@ from scipy.spatial.transform import Rotation, Slerp
 
 from utils.gui.study_io import (
     AXIS_ERROR_HEADER, FORCE_HEADER, FT_HEADER, POSE_FILES, POSE_HEADER, SENSORS,
-    participant_directory,
+    participant_directories, participant_directory,
 )
 from utils.gui.study_model import TrialSpec
 from utils.paths import STUDY_DATA_DIR
@@ -103,7 +103,7 @@ def audit(folder):
     stem = "Practice" if spec.practice else f"Trial{spec.repetition}"
     require(meta["trial_lookup"] == spec.lookup_fields and folder.name.startswith(stem + "_")
             and folder.parent.name == spec.task_name and folder.parents[1].name == f"{spec.diameter_mm}mm"
-            and root == participant_directory(root.parent, meta["user_number"]),
+            and root in participant_directories(participant_directory(root.parent, meta["user_number"])),
             "Participant, object, task or trial identity mismatch")
     session = Path(meta["session_metadata_file"])
     require(session.parts[:1] == ("SessionMetadata",) and ".." not in session.parts, "Invalid session path")

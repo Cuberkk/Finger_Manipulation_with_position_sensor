@@ -109,12 +109,13 @@ def synchronize_user(user, include_practice=True):
     for spec, path in sorted(active, key=lambda pair: pair[1]):
         if spec.practice and not include_practice:
             continue
-        relative = path.parent.relative_to(participant) / "synced_forces.csv"
+        source = path.parents[3]
+        relative = path.parent.relative_to(source) / "synced_forces.csv"
         row = {"diameter_mm": spec.diameter_mm, "task": spec.task_name,
                "trial": "Practice" if spec.practice else spec.repetition}
         try:
             meta = json.loads(path.read_text(encoding="utf-8"))
-            if meta["trial"] != asdict(spec) or meta["participant_directory"] != participant.name:
+            if meta["trial"] != asdict(spec) or meta["participant_directory"] != source.name:
                 raise ValueError("Recording metadata does not match its folder")
             if meta["demo"] or not meta["data_recorded"] or meta["result"] != "completed":
                 row.update(status="skipped", detail="Not a completed live recording")

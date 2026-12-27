@@ -193,7 +193,7 @@ data/
 ├── segmented_data/           # Segmented analysis data
 └── analysis_results/         # PCA figures and other analysis outputs
 User_Study_Data/              # GUI recordings only
-├── User001/                  # Participant/object-size/task/trial folders
+├── User01/                   # Participant/object-size/task/trial folders
 └── demo/                     # Simulated GUI recordings (Git-ignored)
 data_process/                # Single-trial and multi-trial analysis notebooks
 docs/images/                 # Protocol reference images
@@ -857,7 +857,7 @@ GUI recordings use a participant/object-size/task/trial structure. Practice and 
 
 ```text
 User_Study_Data/
-└── User001/
+└── User01/
     ├── study_progress.json
     ├── SessionMetadata/
     │   └── Session_20261104_170000_123456/
@@ -892,7 +892,7 @@ User_Study_Data/
         └── Roll/
 ```
 
-Participant folders retain the existing numeric naming: `user01`, `1`, and `001` resolve to `User001`; other named identifiers retain their validated spelling. The GUI's user selector uses the exact IDs from the assignments JSON. The same participant directory is reused after restarting the GUI.
+The GUI pads numeric participant IDs to at least two digits when saving. For example, `user00` saves to `User00`, and `user01`, `1`, and `001` all save to `User01`. The user selector keeps the exact IDs from the assignments JSON. Progress recovery and analysis also read existing three-digit folders such as `User000`. When a trial is repeated, the previous attempt stays in its original participant folder under `Archive/`.
 
 The live GUI writes `study_progress.json` in the participant directory. It records the assigned sets, total and completed trial counts, practice and formal counts, completed references in schedule order, the last completed reference, the next reference and code, and `study_completed`. Both next-trial fields are `null` after completion. The file is updated atomically when attempts are archived or saved, including saves during normal shutdown.
 

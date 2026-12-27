@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Post-session questionnaire | Finger Manipulation Study</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #192642;
+  --muted: #556681;
+  --line: #dfe5ef;
+  --blue: #3656ce;
+  --pale: #edf1ff;
+  --danger: #af3028;
+  --gutter: clamp(24px, 3vw, 40px);
+  font: 100%/1.5 "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+  background: #f5f7fb;
+}
+* {box-sizing: border-box}
+body, h1, h2, p, fieldset, legend, dl, dd {margin: 0}
+[hidden] {display: none !important}
+button, input, textarea {color: inherit; font: inherit}
+button, label:has(input:is([type=radio],[type=checkbox])) {cursor: pointer}
+button {border: 0; background: none; font-weight: 600; padding: 0}
+button, input, textarea {touch-action: manipulation}
+:focus-visible {outline: 3px solid #6889f5; outline-offset: 3px}
+h1:focus {outline: none}
+svg {display: block; flex-shrink: 0}
+.wrap {width: min(1140px, 92%); margin: auto}
+header {background: white; border-bottom: 1px solid var(--line)}
+header .wrap, .brand, .meta, .meta span, .progress-label, .actions, .start-over, .exports {
+  display: flex; align-items: center; gap: 10px;
+}
+header .wrap {justify-content: space-between; min-height: 76px}
+.brand {font-size: 1.17rem; font-weight: 700; letter-spacing: -.03em}
+.logo {color: var(--blue); margin-left: -3px}
+.brand small {font-size: .94rem; font-weight: 400; letter-spacing: 0; padding-left: 20px;
+  margin-left: 10px; color: var(--muted); border-left: 1px solid #cdd5e3}
+.meta {gap: 24px; color: var(--muted); font-size: .92rem}
+.meta span {gap: 7px}
+form.wrap {display: grid; grid-template-columns: 245px minmax(0, 1fr); gap: 42px;
+  align-items: start; margin-block: 36px 64px}
+aside {position: sticky; top: 22px; padding-top: 6px}
+label[for=user_id], .follow-up {display: block; font-weight: 600; font-size: .98rem}
+input[type=text], textarea {display: block; background: white; border-radius: 9px; margin-top: 7px;
+  padding: 11px 13px; border: 1px solid #bcc8da; width: 100%; min-width: 0}
+input::placeholder, textarea::placeholder {color: #687994; opacity: 1}
+textarea {resize: vertical; min-height: 94px}
+.id-hint, .privacy, .note, .progress-label, .start-over, .error, .ends, .scale-note {
+  font-size: .91rem; color: var(--muted);
+}
+.id-hint {margin-top: 7px}
+.progress-wrap {margin: 29px 0 18px; padding-top: 24px; border-top: 1px solid #d8e0ec}
+.progress-label {justify-content: space-between; color: var(--ink); font-weight: 600}
+#count {color: var(--blue); font-variant-numeric: tabular-nums}
+progress {appearance: none; border: 0; background: #dee5f3; height: 6px;
+  border-radius: 8px; display: block; width: 100%; overflow: hidden; margin-top: 10px}
+progress::-webkit-progress-bar {background: #dee5f3}
+progress::-webkit-progress-value {background: var(--blue); border-radius: 8px}
+progress::-moz-progress-bar {background: var(--blue)}
+nav {display: grid; gap: 4px}
+nav button {display: flex; align-items: center; text-align: left; color: var(--muted); gap: 13px;
+  padding: 12px; border-radius: 10px; font-size: .98rem; line-height: 1.35; font-weight: 500}
+nav button:hover {background: #e9eef7}
+nav b {display: grid; place-items: center; color: var(--muted); font-size: .9rem; flex-shrink: 0;
+  width: 30px; height: 30px; background: white; border: 1px solid #cbd5e4; border-radius: 50%}
+nav .done b {color: #126c58; border-color: #b7e4d8; background: #dff5ee}
+nav button[aria-current] {background: #e6ecff; color: #284abc; font-weight: 600}
+nav button[aria-current] b {background: var(--blue); color: white; border-color: transparent}
+.privacy {border-top: 1px solid #d8e0ec; margin-top: 20px; padding-top: 20px}
+.start-over {padding-block: 10px; margin-top: 6px; gap: 7px; font-weight: 500}
+.start-over:hover, .edit:hover {text-decoration: underline}
+main {min-width: 0; background: white; border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: 0 3px 13px #21336606}
+.intro {position: relative; overflow: hidden; padding: 29px var(--gutter) 27px;
+  border-radius: 19px 19px 0 0; border-bottom: 1px solid #dbe4f9;
+  background: linear-gradient(103deg, #f3f6ff 5%, #e3ebff)}
+#art {position: absolute; right: 1.2%; width: 30%; height: 100%; top: 0}
+.intro-text {width: 69%; position: relative}
+#kicker {color: #3553bc; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .105em}
+h1 {font-size: clamp(1.85rem, 2.6vw, 2.3rem); line-height: 1.15; letter-spacing: -.035em; margin: 8px 0 10px}
+#intro {color: #415373; text-wrap: pretty}
+.page {padding-inline: var(--gutter)}
+.question {padding-block: 26px; scroll-margin: 20px}
+.question + .question, .summary + .summary {border-top: 1px solid var(--line)}
+h2 {font-size: 1.17rem; line-height: 1.4; letter-spacing: -.015em}
+.qno {display: inline-block; font-size: .9rem; margin-right: 10px; color: var(--blue);
+  letter-spacing: 0; vertical-align: 1px; font-weight: 700}
+.prompt {margin: 5px 0 15px; color: #34445f; text-wrap: pretty}
+.result {float: right; background: #f3f5fa; color: var(--muted); min-width: 79px; padding: 5px 10px;
+  text-align: center; margin-left: 12px; font-size: .91rem; border-radius: 7px; font-variant-numeric: tabular-nums}
+.result.answered {color: #254aba; background: var(--pale)}
+.result strong {font-size: 1rem}
+fieldset, legend {min-width: 0; border: 0; padding: 0}
+.sr-only {position: absolute; height: 1px; width: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap}
+.ruler, .points {display: grid; position: relative; isolation: isolate; grid-template-columns: repeat(21, 1fr)}
+.ruler::before {content: ""; position: absolute; z-index: -1; height: 2px; inset: calc(50% - 1px) 2.38% auto;
+  background: #c3cfe2}
+.ruler label, .points label {display: grid; position: relative; place-items: center; min-width: 0}
+.ruler label {height: 38px}
+.ruler input, .points input {position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%;
+  margin: 0; cursor: pointer}
+.ruler i {display: block; background: white; width: 14px; height: 14px; border: 2px solid #99abc6;
+  border-radius: 50%; color: transparent; font-size: 0; font-style: normal}
+.ruler label:nth-child(5n+1) i {width: 18px; height: 18px; border-color: #8299bc}
+.ruler label:hover i {background: #d6e2ff; border-color: var(--blue)}
+.ruler label input:checked + i {background: var(--blue); border-color: var(--blue);
+  width: 18px; height: 18px; box-shadow: inset 0 0 0 3px white, 0 0 0 4px #e4ebff}
+.ruler input:focus-visible + i, .points input:focus-visible + span {outline: 3px solid #6889f5; outline-offset: 3px}
+.ends, .scale-note {display: flex; justify-content: space-between; gap: 10px}
+.ends {font-variant-numeric: tabular-nums}
+.ends span:last-child, .scale-note span:last-child {text-align: right}
+.ends span:nth-child(2) {position: absolute; left: 50%; transform: translateX(-50%)}
+.ends {position: relative}
+.note {margin: 10px 0 0}
+.scale-note {padding-block: 5px 10px}
+.points {grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px}
+.points span, .choice {border-radius: 8px; border: 1px solid #c7d1e3; background: white}
+.points span {text-align: center; width: 100%; line-height: 40px; font-weight: 500}
+.points label:hover span, .choice:hover {border-color: #607fdb; background: #f1f5ff}
+.points input:checked + span {color: white; border-color: var(--blue); background: var(--blue)}
+.rating-row {display: grid; grid-template-columns: minmax(114px, 1fr) repeat(2, minmax(0, 2.25fr)); gap: 22px;
+  padding: 10px 0; align-items: center; font-weight: 600}
+.rating-row.single {grid-template-columns: 1fr 2.6fr}
+.object-label {display: none}
+.columns {text-align: center; color: var(--muted); font-size: .93rem; padding-bottom: 0}
+.options {display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px}
+.choice {padding: 13px; display: flex; align-items: center; gap: 11px; line-height: 1.35}
+.choice input {accent-color: var(--blue); width: 19px; height: 19px; flex-shrink: 0; margin: 0}
+.choice:has(:checked) {border-color: var(--blue); background: var(--pale); color: #1d3997}
+.follow-up {margin-top: 20px}
+.optional {font-size: .875rem; font-weight: 400; color: var(--muted); margin-left: 7px; letter-spacing: 0}
+.error {color: var(--danger); font-weight: 600; margin-top: 8px}
+[aria-invalid=true] {border-color: var(--danger) !important}
+.summary {padding: 24px 0}
+.edit {float: right; color: var(--blue); padding: 0 4px}
+.summary dl {display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px 20px; margin-top: 16px}
+dt {color: var(--muted)}
+dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
+.actions {border-top: 1px solid var(--line); padding: 22px var(--gutter); flex-wrap: wrap}
+.button {border-radius: 9px; padding: 11px 22px; background: white; border: 1px solid #c7d1e3; color: #304571}
+.button:hover {background: var(--pale)}
+.primary {color: white; background: var(--blue); border-color: var(--blue)}
+.primary:hover {background: #2744b4}
+#next, .exports {margin-left: auto}
+.exports {flex-wrap: wrap}
+#notice {width: 100%; color: #145d50; overflow-wrap: anywhere}
+@media(max-width: 1080px) {
+  form.wrap {grid-template-columns: 207px minmax(0, 1fr); gap: 24px}
+  .rating-row:not(.single) {gap: 12px}
+}
+@media(max-width: 965px) {
+  .brand small, .columns {display: none}
+  .rating-row:not(.single, .columns) {display: block; border-top: 1px solid var(--line)}
+  .object-label {display: block; font-weight: 500; font-size: .92rem; color: var(--muted)}
+  .matrix fieldset {display: grid; grid-template-columns: 66px 1fr; align-items: center; margin-block: 9px}
+  .intro-text {width: 74%}
+  #art {width: 24%}
+}
+@media(max-width: 850px) {
+  form.wrap {display: block; margin-top: 20px; max-width: 760px}
+  aside {position: static; margin-bottom: 18px; padding: 0; display: grid;
+    grid-template-columns: 1.2fr 1fr; gap: 14px 24px; align-items: start}
+  .progress-wrap {border: none; margin: 0; padding: 0}
+  nav {grid-column: 1 / -1; grid-template-columns: repeat(5, 1fr)}
+  nav button {flex-direction: column; text-align: center; gap: 5px; padding: 8px 1px; font-size: .875rem}
+  .privacy {display: none}
+  .start-over {position: absolute; right: 4%; bottom: -53px}
+  form {position: relative}
+  .id-hint {display: none}
+  .rating-row.single {grid-template-columns: 110px 1fr}
+}
+@media(max-width: 650px) {
+  :root {--gutter: 19px}
+  header .wrap {min-height: 62px}
+  .brand {font-size: 1rem; gap: 7px}
+  .logo {width: 32px}
+  .meta span:first-child, #art, nav span, .ends span:nth-child(2) {display: none}
+  .meta {font-size: .86rem}
+  .wrap {width: 94%}
+  aside {gap: 10px 14px; margin-bottom: 11px; padding-inline: 4px}
+  .progress-label {font-size: .87rem; display: block}
+  #count {display: block; margin-top: 6px}
+  .intro-text {width: 100%}
+  .intro {padding-block: 21px}
+  .question {padding-block: 21px}
+  .ruler {grid-template-columns: repeat(7, 1fr); gap: 5px; margin-bottom: 8px}
+  .ruler::before {display: none}
+  .ruler label {height: 42px}
+  .ruler label i, .ruler label:nth-child(5n+1) i, .ruler label input:checked + i {
+    width: 100%; height: 100%; color: var(--ink); border: 1px solid #b7c5dc; border-radius: 7px;
+    font-size: .94rem; display: grid; place-items: center}
+  .ruler label input:checked + i {color: white; box-shadow: none; border-color: var(--blue)}
+  .result {padding: 3px 6px; min-width: 0; margin-left: 5px; font-size: .83rem}
+  .prompt {clear: both; padding-top: 3px}
+  h2 {font-size: 1.09rem}
+  .qno {margin-right: 6px; font-size: .84rem}
+  .options {grid-template-columns: 1fr}
+  .rating-row.single, .matrix fieldset {display: block}
+  .rating-row:not(.columns) .points {margin-top: 6px}
+  .matrix fieldset + fieldset {margin-top: 13px}
+  .exports, .exports button {width: 100%}
+  .summary dl {grid-template-columns: 1fr; gap: 1px}
+  dt {margin-top: 8px}
+  .button {padding: 10px 15px}
+}
+@media(max-width: 390px) {
+  .meta {display: none}
+  .result {display: none}
+}
+@media(forced-colors: active) {
+  input:checked + i, input:checked + span {outline: 3px solid Highlight}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <svg class="logo" width="40" height="42" viewBox="0 0 40 42" fill="none" stroke="currentColor"
+           stroke-width="2.45" stroke-linecap="round" aria-hidden="true">
+        <path d="M5 13C11 1 29 1 35 13M3.5 25q.9-3 .9-5a15.6 15.6 0 0 1 31.2 0q.2 8-2 12"/>
+        <path d="M6 31c2-3 3-6 3-11a11 11 0 0 1 22 0q0 10-4 16"/>
+        <path d="M10 35q4-6 4-15a6 6 0 0 1 12 0q0 10-5 18M15 38q5-8 5-18"/>
+      </svg>
+      Finger Manipulation Study
+      <small>Post-session questionnaire</small>
+    </div>
+    <div class="meta">
+      <span><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/></svg>5–8 min</span>
+      <span title="This form does not upload any answers."><svg width="17" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v4"/></svg>Local only</span>
+    </div>
+  </div>
+</header>
+<noscript>This questionnaire needs JavaScript. Please open it in a browser with JavaScript enabled.</noscript>
+<form class="wrap" id="survey" autocomplete="off" novalidate>
+  <aside>
+    <div>
+      <label for="user_id">Participant ID</label>
+      <input id="user_id" name="user_id" type="text" placeholder="e.g. user01" required
+             spellcheck="false" autocapitalize="none" aria-describedby="hint id-error">
+      <p id="hint" class="id-hint">Use your assigned study code.</p>
+      <p class="error" id="id-error" hidden></p>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-label"><label for="progress">Required questions</label><span id="count"></span></div>
+      <progress id="progress" value="0" max="12"></progress>
+    </div>
+    <nav aria-label="Questionnaire sections"></nav>
+    <p class="privacy">Answers stay in this tab. Download a copy at the end before closing it.</p>
+    <button type="button" class="start-over" id="reset">
+      <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" fill="none" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>
+      Start over
+    </button>
+  </aside>
+  <main>
+    <div class="intro">
+      <svg id="art" viewBox="0 0 256 180" aria-hidden="true" fill="none">
+        <defs>
+          <pattern id="grid" width="14" height="14" patternUnits="userSpaceOnUse">
+            <circle cx="3" cy="3" r="1" fill="#adc1f3"/>
+          </pattern>
+          <linearGradient id="rim"><stop stop-color="#b2c7ff"/><stop offset=".52" stop-color="#d3e0ff"/><stop offset="1" stop-color="#87a6f7"/></linearGradient>
+        </defs>
+        <rect x="10" y="10" width="238" height="160" opacity=".75" fill="url(#grid)"/>
+        <g stroke="#7999e6" stroke-width="1.2" stroke-dasharray="4 5">
+          <path d="M127 9v162M22 49l212 100M24 146L232 50"/>
+          <ellipse cx="127" cy="98" rx="110" ry="50"/>
+        </g>
+        <ellipse cx="128" cy="124" rx="71" ry="30" fill="#bdcefa" opacity=".42"/>
+        <g stroke="#4568c4" stroke-width="1.5" stroke-linejoin="round">
+          <path d="M55 81v31a72 30 0 0 0 144 0V81" fill="url(#rim)"/>
+          <ellipse cx="127" cy="81" rx="72" ry="30" fill="#e0eaff"/>
+          <path d="M55 81a72 30 0 0 1 110-25l-38 25Z" fill="#aac3ff"/>
+          <path d="M171 57a72 30 0 0 1 9 44l-47-20Z" fill="#8eafff"/>
+          <path d="M56 84a72 30 0 0 0 118 20l-47-20Z" fill="#ceddff"/>
+          <path d="M180 101v31m-6-28v31M55 85v30"/>
+          <path d="M107 69v11l26 7 15-8V68" fill="#97b4f4"/>
+          <path d="M107 69l15-8 26 7-15 8Z" fill="white"/>
+          <path d="M133 76v11M111 71L45 54" stroke-width="2.5"/>
+          <g fill="#7696e8"><ellipse cx="105" cy="121" rx="2.7" ry="3.5"/><ellipse cx="117" cy="125" rx="2.7" ry="3.5"/><ellipse cx="129" cy="126" rx="2.7" ry="3.5"/></g>
+        </g>
+        <g stroke="#355bcd" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M127 65V19m-5 6 5-6 5 6M98 46c-14-4-12-15 5-18m46 1c31 8 9 21-21 20l8-5m-8 5 7 5"/>
+          <path d="M31 79c-16 32 19 57 51 63l-6-8m6 8-10 3M222 113c12-23-3-44-20-53l4 9m-4-9 10-1"/>
+        </g>
+      </svg>
+      <div class="intro-text">
+        <p id="kicker"></p>
+        <h1 tabindex="-1"></h1>
+        <p id="intro"></p>
+      </div>
+    </div>
+    <section class="page" id="workload" aria-label="Task workload"></section>
+    <section class="page" id="objects" aria-label="Object control" hidden></section>
+    <section class="page" id="hand" aria-label="Hand and grip" hidden></section>
+    <section class="page" id="experience" aria-label="Feedback" hidden></section>
+    <section class="page" id="review" aria-label="Review answers" hidden></section>
+    <div class="actions">
+      <button class="button" type="button" id="back" hidden>Back</button>
+      <button class="button primary" type="button" id="next">Continue</button>
+      <div class="exports" hidden>
+        <button type="button" class="button primary" id="csv">Download CSV</button>
+        <button type="button" class="button" id="json">Download JSON</button>
+      </div>
+      <p id="notice" role="status"></p>
+    </div>
+  </main>
+</form>

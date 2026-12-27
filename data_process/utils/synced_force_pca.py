@@ -11,7 +11,7 @@ from matplotlib.ticker import MaxNLocator, PercentFormatter
 
 from data_process.utils.finger_frame_trial import FONT, _shade_cycles
 from data_process.utils.sync_finger_forces import SYNC_DIR, SYNC_HEADER
-from utils.gui.study_io import participant_directory
+from utils.gui.study_io import participant_directories, participant_directory
 from utils.paths import STUDY_DATA_DIR
 
 
@@ -30,11 +30,22 @@ def successful_cycle_mask(stamps, cycles):
     return keep
 
 
+def _participant_file(root, user, relative):
+    """Resolve each file separately because a new summary can include older trials."""
+    participant = participant_directory(root, user)
+    for folder in participant_directories(participant):
+        path = folder / relative
+        if path.is_file():
+            return path
+    return participant / relative
+
+
 def load_force_trials(user, diameter_mm, successful_cycles_only=True):
     """Read formal trials listed in the latest synchronization summary for one size."""
-    folder = participant_directory(SYNC_DIR, user)
+    summary = _participant_file(SYNC_DIR, user, "sync_summary.csv")
+    folder = summary.parent
     groups = {}
-    with (folder / "sync_summary.csv").open(encoding="utf-8", newline="") as stream:
+    with summary.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             if int(row["diameter_mm"]) != diameter_mm or row["trial"] == "Practice":
                 continue
@@ -58,7 +69,7 @@ def load_force_trials(user, diameter_mm, successful_cycles_only=True):
                     or not np.allclose(stamps - baseline, time, rtol=0, atol=1e-6)):
                 raise ValueError(f"Invalid synchronized time axis in {path}")
 
-            metadata = (STUDY_DATA_DIR / folder.name / relative).with_name("trial_metadata.json")
+            metadata = _participant_file(STUDY_DATA_DIR, user, relative.with_name("trial_metadata.json"))
             cycles = []
             if metadata.is_file():
                 meta = json.loads(metadata.read_text(encoding="utf-8"))

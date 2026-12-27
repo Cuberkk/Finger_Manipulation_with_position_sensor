@@ -151,8 +151,19 @@ def participant_directory(root, user):
     identifier = validate_user(user)
     identifier = re.sub(r"^user(?=\d+$)", "", identifier, flags=re.IGNORECASE)
     if identifier.isdigit():
-        identifier = str(int(identifier)).zfill(3)
+        identifier = str(int(identifier)).zfill(2)
     return Path(root) / f"User{identifier}"
+
+
+def participant_directories(participant):
+    """Look up existing data in the current folder and its former three-digit folder."""
+    participant = Path(participant)
+    match = re.fullmatch(r"User([0-9]{2})", participant.name)
+    if match:
+        legacy = participant.with_name(f"User0{match[1]}")
+        if legacy.is_dir() and not legacy.is_symlink():
+            return participant, legacy
+    return (participant,)
 
 
 def create_session(root, user, when):
@@ -185,12 +196,13 @@ def _attempt_stem(reference):
 
 def active_trial_metadata(participant, trials):
     """Find the latest active attempt for each assigned trial, excluding Archive."""
-    expected = {(_task_directory(participant, trial), _attempt_stem(trial_reference(trial))): trial
-                for trial in trials}
-    for parent in {directory for directory, _ in expected}:
+    folders = participant_directories(participant)
+    expected = {(_task_directory(folder, trial), _attempt_stem(trial_reference(trial))): trial
+                for trial in trials for folder in folders}
+    latest = {}
+    for parent in dict.fromkeys(directory for directory, _ in expected):
         if not parent.is_dir():
             continue
-        latest = {}
         for path in parent.iterdir():
             stem, _, timestamp = path.name.partition("_")
             trial = expected.get((parent, stem))
@@ -198,8 +210,8 @@ def active_trial_metadata(participant, trials):
                     and not path.is_symlink() and path.is_dir()):
                 if trial not in latest or path.name > latest[trial].name:
                     latest[trial] = path
-        for trial, path in latest.items():
-            yield trial, path / "trial_metadata.json"
+    for trial, path in latest.items():
+        yield trial, path / "trial_metadata.json"
 
 
 def _unused_archive_path(parent, stem):
@@ -280,6 +292,11 @@ def create_trial_directory(session, user, trial, when):
     with _TRIAL_DIRECTORY_LOCK:
         moved = archive_trial_directories(parent, reference)
         try:
+            # Preserve relative session links by archiving older attempts in their original tree.
+            for legacy in participant_directories(session)[1:]:
+                previous = _task_directory(legacy, trial)
+                if previous.is_dir():
+                    moved += archive_trial_directories(previous, reference)
             return unique_directory(parent, f"{_attempt_stem(reference)}_{when:%Y%m%d_%H%M%S_%f}")
         except OSError as exc:
             errors = _restore_archived(moved)

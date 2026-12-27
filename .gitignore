@@ -225,5 +225,6 @@ tests/
 AGENTS.md
 docs/technical_docs
 User_Study_Data/User001/SessionMetadata
+User_Study_Data/User01/SessionMetadata
 utils/sensor_bias
 *.zip

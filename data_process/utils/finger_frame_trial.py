@@ -31,7 +31,7 @@ def _recording(user, diameter_mm, task, trial):
             meta = json.loads(path.read_text(encoding="utf-8"))
             if meta.get("demo") or not meta.get("data_recorded", True):
                 raise ValueError(f"No study recording in {path.parent}")
-            if meta.get("trial") != vars(spec) or meta.get("participant_directory") != participant.name:
+            if meta.get("trial") != vars(spec) or meta.get("participant_directory") != path.parents[3].name:
                 raise ValueError(f"Trial metadata does not match the selection in {path}")
             label = "Practice" if spec.practice else f"Trial {number}"
             title = f"{participant.name}    /    {diameter_mm} mm    /    {spec.task_name}    /    {label}"
