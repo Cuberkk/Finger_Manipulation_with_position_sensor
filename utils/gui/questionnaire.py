@@ -105,7 +105,7 @@ def save_row(path: Path, answers, version=None):
 
 
 class QuestionnaireHandler(BaseHTTPRequestHandler):
-    """Serve just the questionnaire and its illustration, never the study data."""
+    """Serve just the questionnaire and its illustrations, never the study data."""
 
     def reply(self, status, body=b"", content_type="application/json"):
         if isinstance(body, dict):
@@ -126,8 +126,8 @@ class QuestionnaireHandler(BaseHTTPRequestHandler):
             html = (DOCS / "user_study_docs/questionnaire.html").read_bytes()
             html = html.replace(b'<html lang="en">', b'<html lang="en" data-direct-save>', 1)
             self.reply(200, html, "text/html; charset=utf-8")
-        elif self.path == "/images/roll_pitch_yaw.png":
-            self.reply(200, (DOCS / "images/roll_pitch_yaw.png").read_bytes(), "image/png")
+        elif self.path in ("/images/roll_pitch_yaw.png", "/images/hand_measurements_demo.png"):
+            self.reply(200, (DOCS / self.path.lstrip("/")).read_bytes(), "image/png")
         else:
             self.reply(404)
 

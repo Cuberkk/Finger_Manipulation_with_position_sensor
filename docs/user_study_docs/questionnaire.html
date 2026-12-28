@@ -121,6 +121,7 @@ input[type=number]:invalid:not(:placeholder-shown) {border-color: var(--danger);
 .choice:has(:checked) {border-color: var(--blue); background: var(--pale); color: #1d3997}
 .measurements {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px}
 .measurements input {display: block; width: 100%; margin-top: 6px; text-align: left; padding-inline: 12px}
+#hand img {display: block; width: min(100%, 320px); height: auto; margin: 16px auto 0}
 .error {color: var(--danger); font-weight: 600; margin-top: 8px}
 .question .error:not([hidden]) {margin-block: 5px}
 [aria-invalid=true] {border-color: var(--danger) !important}
@@ -290,6 +291,8 @@ dialog form {display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12p
             <input type="number" id="hand_width_mm" name="hand_width_mm" inputmode="decimal" min="0" step="any" required placeholder="–">
           </label>
         </div>
+        <img src="../images/hand_measurements_demo.png" width="1126" height="1397"
+             alt="Measure length from the wrist crease to the tip of the middle finger. Measure width across the hand at the bases of the index and little fingers, excluding the thumb.">
       </div>
     </section>
     <section class="page" id="review" aria-label="Review answers" hidden></section>
