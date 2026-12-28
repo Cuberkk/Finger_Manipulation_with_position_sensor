@@ -1115,13 +1115,14 @@ Start Jupyter from the repository root or `data_process/`, and open the appropri
 
 - [Single-trial Polhemus force analysis](data_process/single_case_polhemus_force_data_analysis.ipynb)
 - [Synchronize finger forces for one participant](data_process/synchronize_finger_forces.ipynb)
-- [PCA of synchronized finger forces](data_process/synced_force_pca.ipynb)
+- [Single-user PCA of synchronized finger forces](data_process/user_level_synced_force_pca.ipynb)
+- [Cross-user variance explained by synchronized force PCs](data_process/cross_user_variance_explained.ipynb)
 - [Multi-trial Polhemus force analysis](data_process/serial_polhemus_force_data_analysis.ipynb)
 - [Single-trial object-origin pipeline analysis](data_process/single_case_object_origin_force_data_analysis.ipynb)
 - [Multi-trial object-origin pipeline analysis](data_process/serial_object_origin_force_data_analysis.ipynb)
 - [Exploratory notebook](data_process/test.ipynb)
 
-For the single-trial viewer, synchronization and PCA, set `USER` to the participant folder name, such as `"User00"` or `"Pilot00"`. Use the same ID for synchronization and PCA. The two folders stay separate even when recordings in `Pilot00` still list `User00` in their metadata.
+For the single-trial viewer, synchronization and single-user PCA, set `USER` to the participant folder name, such as `"User00"` or `"Pilot00"`. Use the same ID for synchronization and PCA. The two folders stay separate even when recordings in `Pilot00` still list `User00` in their metadata.
 
 For GUI recordings, open the single-trial Polhemus notebook and run the setup cell. Under **Select a recording**, set `USER`, `DIAMETER_MM`, `TASK`, and `TRIAL` (a task-local number or `"Practice"`). Rerun that cell to switch trials. The viewer reads the active recording under `User_Study_Data/`. Finger forces, rotation angle and valid rotation-axis errors share the Sensor 4 trial time origin. Colored bands mark timed attempts, hatching marks failed attempts and triangles mark grip-release detections. The viewer does not write data files.
 
@@ -1133,13 +1134,17 @@ By default, synchronization removes the hold at the start of each recorded cycle
 
 For task-level PCA, choose `USER` and run all cells after synchronization. The default `DIAMETER_MM = (50, 80)` shows 50 mm and 80 mm side by side. Set it to `50` or `80` for a single diameter. Each diameter has its own PCA fits and held-out comparisons. The score plots use the same task and trial number with each recording's original time axis.
 
-The PCA notebook defaults to `INCLUDE_PRACTICE = False` even when practice was exported. Set it to `True` to include each available practice recording with the same weight as one formal trial. Use `TRIAL = "Practice"` to view its scores. Within each diameter, practice contributes one additional held-out fold if all displayed tasks have a practice recording.
+The single-user PCA notebook defaults to `INCLUDE_PRACTICE = False` even when practice was exported. Set it to `True` to include each available practice recording with the same weight as one formal trial. Use `TRIAL = "Practice"` to view its scores. Within each diameter, practice contributes one additional held-out fold if all displayed tasks have a practice recording.
 
 PCA uses successful automatic cycles by default. Set `SUCCESSFUL_CYCLES_ONLY = False` to include failed attempts and time between cycles. The notebook shows variance, signed component weights, trial scores and a separate held-out task comparison. Amber bands on the score and angle plots show the excluded holds.
 
 Section 6 shows a 10 × 10 cross-trial heatmap for each task and diameter. Each row uses the first `CROSS_TRIAL_K` PCs fitted to one formal trial. Each column shows how much of that test trial's centered force variance the row explains. The bold diagonal gives each trial's own cumulative explained variance. Trial numbers stay fixed at 0–9, with gray cells for unavailable comparisons. Practice is always excluded from this section. By default, `CROSS_TRIAL_K` uses the `K` selected in Section 5.
 
 Section 7 runs only when both 50 mm and 80 mm are selected and available. Each task has a 2 × 2 heatmap with training diameters in rows and test diameters in columns. Each fold holds out the same formal trial number at both diameters, fits each basis on the remaining shared numbers and tests both bases on each held-out trial. The two 10 × 10 panels show single-trial transfer from 50 to 80 mm and from 80 to 50 mm. Set `SHOW_CROSS_DIAMETER_TRIALS = False` to display only the summary. `CROSS_DIAMETER_K` defaults to `K` from Section 5.
+
+For **cross-user PCA**, open the cross-user notebook and run all cells. It reads existing synchronized forces and uses the same cycle and hold selection as single-user PCA. It leaves all recordings and exports unchanged. By default, `USERS = None` discovers numbered user and pilot folders in `data_process/SyncedData/`. Set `INCLUDE_PILOTS = False` for automatic discovery of study users only, or set `USERS` to an ordered list of participant IDs.
+
+Within each task and diameter, the notebook holds out one shared formal trial number at a time. The PCs from each row user explain a percentage of the column user's centered test variance. The diagonal uses the same held-out trials for the within-user baseline. The summary averages trial percentages within each condition and gives each condition equal weight. Set `K` for the heatmaps (default 3) and `PAIR` for the two-way breakdown by PC. Practice is always excluded.
 
 The optional standalone section (`RUN_LEGACY_ANALYSIS = True`) and the standalone force analysis notebooks use `data/user_{number}/{diameter}mm/{task}/trial_{number}/`. Their synchronized and segmented files remain under `data/`, and exported PCA figures are saved to `data/analysis_results/`.
 

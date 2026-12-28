@@ -455,7 +455,8 @@ def plot_cross_trial_by_diameter(panels, task, k, caption, cmap="YlGnBu"):
     return fig
 
 
-def _transfer_panel(ax, matrix, labels, cmap, *, ylabel="Training task", fontsize=13, bold_diagonal=True):
+def _transfer_panel(ax, matrix, labels, cmap, *, ylabel="Training task", fontsize=13,
+                    bold_diagonal=True, annotate=True):
     n = len(labels)
     image = _heatmap(ax, matrix, cmap, 0, 100)
     ax.set_facecolor("#eeeeee")
@@ -465,8 +466,108 @@ def _transfer_panel(ax, matrix, labels, cmap, *, ylabel="Training task", fontsiz
     ax.tick_params(length=0, pad=8)
     for spine in ax.spines.values():
         spine.set_visible(False)
+    if not annotate:
+        return
     for (i, j), value in np.ndenumerate(matrix):
         if not np.isfinite(value):
             continue
         ax.text(j, i, f"{value:.1f}%", ha="center", va="center", fontsize=fontsize,
                 color=_label_color(image, value), weight="bold" if bold_diagonal and i == j else "normal")
+
+
+def _user_panel(ax, matrix, users, cmap, ylabel="PC source"):
+    """Keep source and target labels in the same order, including missing users."""
+    n = len(users)
+    _transfer_panel(ax, matrix, users, cmap, ylabel=ylabel, fontsize=12 if n <= 4 else 9,
+                    annotate=n <= 12)
+    if n > 4:
+        ax.tick_params(axis="x", labelrotation=45, labelsize=9)
+        ax.tick_params(axis="y", labelsize=9)
+
+
+@plt.rc_context(STYLE)
+def plot_cross_user_summary(matrix, users, cross, within, k, caption, cmap="YlGnBu"):
+    """Compare directed transfer at k with the mean curves across PC counts."""
+    width = max(4.4, .72 * len(users))
+    fig, (heat, curves) = plt.subplots(1, 2, figsize=(width + 8, max(5, 2.5 + .42 * len(users))),
+                                     gridspec_kw={"width_ratios": [width, 6]})
+    fig.subplots_adjust(left=.095, right=.98, bottom=.15, top=.66 if len(users) <= 4 else .59, wspace=.32)
+    fig.text(.02, .92, "Cross-user transfer of synchronized force patterns", weight="bold", fontsize=17)
+    fig.text(.02, .85, caption, color="#444444")
+    _user_panel(heat, matrix, users, cmap)
+    heat.set_title(f"Test user   ·   {k} {'PC' if k == 1 else 'PCs'}", weight="bold", pad=12)
+    _shared_scale([heat], [0, 25, 50, 75, 100], "%d%%")
+
+    ranks = np.arange(1, len(cross) + 1)
+    curves.set_title("Mean held-out variance explained", loc="left", weight="bold", pad=12)
+    curves.axvline(k, color="#999999", lw=1, ls="--")
+    for label, values, color, marker in (("Same user", within, "#36536C", "s"),
+                                          ("Cross-user", cross, "#087F70", "o")):
+        curves.plot(ranks, values, marker=marker, color=color, lw=2, markerfacecolor="white",
+                    markeredgewidth=1.5, label=f"{label} at K = {k}   {values[k - 1]:.1f}%")
+        curves.plot(k, values[k - 1], marker=marker, color=color, ms=8)
+    curves.set(xticks=ranks, xlabel="Number of source PCs", ylim=(0, 104), yticks=range(0, 101, 20))
+    curves.yaxis.set_major_formatter(PercentFormatter(100, decimals=0))
+    curves.spines[:].set_visible(False)
+    curves.tick_params(length=0, pad=6)
+    curves.set_axisbelow(True)
+    curves.grid(axis="y", color="#dedede", lw=.8)
+    curves.legend(loc="lower right", frameon=False, fontsize=10)
+    return fig
+
+
+@plt.rc_context(STYLE)
+def plot_cross_user_by_task(matrices, users, folds, mm, k, cmap="YlGnBu"):
+    """Show one diameter's task matrices with a shared percentage scale."""
+    n = len(users)
+    columns = min(len(matrices), 4 if n <= 3 else 2 if n <= 7 else 1)
+    rows = (len(matrices) + columns - 1) // columns
+    width = max(8, 1.6 + columns * max(3.15, .82 * n + 1.1))
+    height = .8 + rows * (1.25 + max(1.65, .48 * n))
+    fig, grid = plt.subplots(rows, columns, squeeze=False, figsize=(width, height))
+    fig.subplots_adjust(left=1.25 / width, right=1 - .72 / width, bottom=.2 / height,
+                        top=1 - (1.55 if n <= 4 else 1.94) / height, wspace=.42, hspace=.7)
+    fig.text(.02, 1 - .34 / height, f"{mm} mm   ·   Held-out variance explained by task",
+             weight="bold", fontsize=16)
+    fig.text(.02, 1 - .64 / height,
+             f"{k} {'PC' if k == 1 else 'PCs'}    /    Rows supply the PCs    /    Columns supply the test forces",
+             color="#444444")
+    for i, (task, matrix) in enumerate(matrices.items()):
+        ax = grid.flat[i]
+        ax.set_title(f"{task}   ·   {folds[task]} folds", weight="bold", fontsize=12, pad=11)
+        _user_panel(ax, matrix, users, cmap, ylabel="PC source" if i % columns == 0 else "")
+    for unused in grid.flat[len(matrices):]:
+        unused.set_visible(False)
+    _shared_scale(grid.ravel(), [0, 25, 50, 75, 100], "%d%%")
+    return fig
+
+
+@plt.rc_context(STYLE)
+def plot_cross_user_trials(folds, users, a, b, k):
+    """Show the spread of held-out scores in each direction for one user pair."""
+    conditions = [key for key, values in folds.items() if np.isfinite(values[0, a, b, k - 1])]
+    height = 2.35 + .46 * len(conditions)
+    fig, axes = plt.subplots(1, 2, figsize=(12.4, height), sharey=True)
+    fig.subplots_adjust(left=.135, right=.975, bottom=.65 / height, top=1 - 1.45 / height, wspace=.12)
+    fig.text(.02, 1 - .34 / height, "Variation across held-out trials", fontsize=16, weight="bold")
+    fig.text(.02, 1 - .64 / height, f"{k} {'PC' if k == 1 else 'PCs'}    /    "
+             "Circles show individual trials. Diamonds show the cross-user mean. Squares show the same-user mean.",
+             color="#444444")
+    for ax, (source, target) in zip(axes, ((a, b), (b, a))):
+        ax.set_title(f"{users[source]} → {users[target]}", weight="bold", pad=10)
+        for i, key in enumerate(conditions):
+            scores = folds[key][:, :, target, k - 1]
+            cross = scores[:, source]
+            if i % 2 == 0:
+                ax.axhspan(i - .5, i + .5, color="#F3F6F8", lw=0)
+            ax.scatter(cross, np.full(len(cross), i), s=32, color="#087F70", alpha=.4)
+            ax.plot(cross.mean(), i, "D", color="#087F70", mec="white", ms=9)
+            ax.plot(scores[:, target].mean(), i, "s", color="#36536C", mec="white", ms=9)
+        ax.set(xlim=(-2, 102), ylim=(len(conditions) - .5, -.5), xlabel="Test variance explained")
+        ax.set_yticks(range(len(conditions)), [f"{mm} mm   {task}" for mm, task in conditions])
+        ax.xaxis.set_major_formatter(PercentFormatter(100, decimals=0))
+        ax.spines[:].set_visible(False)
+        ax.tick_params(length=0, pad=7)
+        ax.grid(axis="x", color="#dedede", lw=.8)
+        ax.set_axisbelow(True)
+    return fig
