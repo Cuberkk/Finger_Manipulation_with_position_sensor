@@ -10,8 +10,9 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.ticker import MaxNLocator, PercentFormatter
 
 from data_process.utils.finger_frame_trial import FONT, _shade_cycles, cycle_source_interval
+from data_process.utils.study_data import analysis_directory
 from data_process.utils.sync_finger_forces import SYNC_DIR, SYNC_HEADER
-from utils.gui.study_io import participant_directories, participant_directory
+from utils.gui.study_io import participant_directories
 from utils.paths import STUDY_DATA_DIR
 
 
@@ -32,7 +33,7 @@ def successful_cycle_mask(stamps, cycles):
 
 def _participant_file(root, user, relative):
     """Resolve each file separately because a new summary can include older trials."""
-    participant = participant_directory(root, user)
+    participant = analysis_directory(root, user)
     for folder in participant_directories(participant):
         path = folder / relative
         if path.is_file():

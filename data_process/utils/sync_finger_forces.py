@@ -1,17 +1,14 @@
 """Synchronize active study recordings without modifying the source files."""
 
 import csv
-from dataclasses import asdict
-import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import numpy as np
 
+from data_process.utils.study_data import analysis_directory, read_trial_metadata
 from utils.diagnostics.study_recording import read_stream
-from utils.gui.study_io import (
-    FINGERS, FORCE_HEADER, POSE_FILES, POSE_HEADER, active_trial_metadata, participant_directory,
-)
+from utils.gui.study_io import FINGERS, FORCE_HEADER, POSE_FILES, POSE_HEADER, active_trial_metadata
 from utils.gui.study_model import load_trials
 from utils.paths import PROJECT_ROOT, STUDY_DATA_DIR
 
@@ -102,7 +99,7 @@ def _sync_recording(folder, meta, destination):
 
 def synchronize_user(user, include_practice=True):
     """Write a time-aligned force table per active recording and one participant summary."""
-    participant = participant_directory(STUDY_DATA_DIR, user)
+    participant = analysis_directory(STUDY_DATA_DIR, user)
     output = SYNC_DIR / participant.name
     active = active_trial_metadata(participant, load_trials(PROTOCOL))
     summary = []
@@ -114,9 +111,7 @@ def synchronize_user(user, include_practice=True):
         row = {"diameter_mm": spec.diameter_mm, "task": spec.task_name,
                "trial": "Practice" if spec.practice else spec.repetition}
         try:
-            meta = json.loads(path.read_text(encoding="utf-8"))
-            if meta["trial"] != asdict(spec) or meta["participant_directory"] != source.name:
-                raise ValueError("Recording metadata does not match its folder")
+            meta = read_trial_metadata(path, spec)
             if meta["demo"] or not meta["data_recorded"] or meta["result"] != "completed":
                 row.update(status="skipped", detail="Not a completed live recording")
             elif meta.get("write_error"):

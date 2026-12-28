@@ -1,7 +1,6 @@
 """Display one study recording on the acquisition clock used for its cycle boundaries."""
 
 import csv
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -10,7 +9,8 @@ from matplotlib.font_manager import fontManager
 from matplotlib.ticker import MaxNLocator
 import numpy as np
 
-from utils.gui.study_io import FINGERS, FORCE_HEADER, active_trial_metadata, participant_directory
+from data_process.utils.study_data import analysis_directory, read_trial_metadata
+from utils.gui.study_io import FINGERS, FORCE_HEADER, active_trial_metadata
 from utils.gui.study_model import load_trials
 
 
@@ -21,18 +21,16 @@ FONT = next(name for name in ("Arial", "Liberation Sans", "DejaVu Sans") if name
 
 def _recording(user, diameter_mm, task, trial):
     """Use the GUI's active attempt, excluding archived recordings and demos."""
-    participant = participant_directory(ROOT / "User_Study_Data", user)
+    participant = analysis_directory(ROOT / "User_Study_Data", user)
     protocol = load_trials(ROOT / "docs/user_study_docs/Trials_lookup.csv")
     active = list(active_trial_metadata(participant, protocol))
     for spec, path in active:
         number = "Practice" if spec.practice else str(spec.repetition)
         if (spec.diameter_mm == diameter_mm and task.lower() in (spec.task_name.lower(), spec.task)
                 and str(trial).lower() == number.lower()):
-            meta = json.loads(path.read_text(encoding="utf-8"))
+            meta = read_trial_metadata(path, spec)
             if meta.get("demo") or not meta.get("data_recorded", True):
                 raise ValueError(f"No study recording in {path.parent}")
-            if meta.get("trial") != vars(spec) or meta.get("participant_directory") != path.parents[3].name:
-                raise ValueError(f"Trial metadata does not match the selection in {path}")
             label = "Practice" if spec.practice else f"Trial {number}"
             title = f"{participant.name}    /    {diameter_mm} mm    /    {spec.task_name}    /    {label}"
             return path.parent, meta, title

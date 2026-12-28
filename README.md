@@ -1101,6 +1101,8 @@ Start Jupyter from the repository root or `data_process/`, and open the appropri
 - [Multi-trial object-origin pipeline analysis](data_process/serial_object_origin_force_data_analysis.ipynb)
 - [Exploratory notebook](data_process/test.ipynb)
 
+For the single-trial viewer, synchronization and PCA, set `USER` to the participant folder name, such as `"User00"` or `"Pilot00"`. Use the same ID for synchronization and PCA. The two folders stay separate even when recordings in `Pilot00` still list `User00` in their metadata.
+
 For GUI recordings, open the single-trial Polhemus notebook and run the setup cell. Under **Select a recording**, set `USER`, `DIAMETER_MM`, `TASK`, and `TRIAL` (a task-local number or `"Practice"`). Rerun that cell to switch trials. The viewer reads the active recording under `User_Study_Data/`. Finger forces, rotation angle and valid rotation-axis errors share the Sensor 4 trial time origin. Colored bands mark timed attempts, hatching marks failed attempts and triangles mark grip-release detections. The viewer does not write data files.
 
 For batch synchronization, set `USER` and `INCLUDE_PRACTICE` in the synchronization notebook and run all cells. Each active, completed trial uses the original timestamps of the slowest stream among the three finger forces and Sensor 4 pose. The notebook linearly interpolates forces within the common time interval and saves nine components in `data_process/SyncedData/<participant>/<diameter>/<task>/<trial folder>/synced_forces.csv`. The participant's `sync_summary.csv` lists the rates, reference, row counts and output paths for the most recent run.
