@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import re
 
+import numpy as np
+
 from utils.gui.study_io import participant_directory, validate_user
 
 
@@ -31,3 +33,13 @@ def read_trial_metadata(path, spec):
     if meta.get("trial") != asdict(spec) or meta.get("participant_directory") not in allowed:
         raise ValueError(f"Trial metadata does not match the selection in {path}")
     return meta
+
+
+def cycle_source_interval(cycle):
+    """A finger can lose contact between the arming pose and the next pose."""
+    start, end = cycle["start_source_timestamp_sec"], cycle["end_source_timestamp_sec"]
+    instant_loss = (start == end and cycle["failed"]
+                    and cycle.get("failure_reason") == "micro_finger_gaiting")
+    if not np.isfinite([start, end]).all() or (end <= start and not instant_loss):
+        raise ValueError(f"Invalid cycle interval ({start}, {end})")
+    return start, end

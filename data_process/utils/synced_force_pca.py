@@ -9,8 +9,9 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.ticker import MaxNLocator, PercentFormatter
 
-from data_process.utils.finger_frame_trial import FONT, _shade_cycles, cycle_source_interval
-from data_process.utils.study_data import analysis_directory
+from data_process.utils.cycle_holding import read_accumulated_angle, trim_cycle_holds
+from data_process.utils.finger_frame_trial import FONT, _shade_cycles
+from data_process.utils.study_data import analysis_directory, cycle_source_interval
 from data_process.utils.sync_finger_forces import SYNC_DIR, SYNC_HEADER
 from utils.gui.study_io import participant_directories
 from utils.paths import STUDY_DATA_DIR
@@ -41,19 +42,22 @@ def _participant_file(root, user, relative):
     return participant / relative
 
 
-def load_force_trials(user, diameter_mm, successful_cycles_only=True):
-    """Read formal trials listed in the latest synchronization summary for one size."""
+def load_force_trials(user, diameter_mm, successful_cycles_only=True, *,
+                      remove_holding=True, include_practice=False):
+    """Load numbered trials and optionally the separate Practice recording for each task."""
     summary = _participant_file(SYNC_DIR, user, "sync_summary.csv")
     folder = summary.parent
     groups = {}
     with summary.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
-            if int(row["diameter_mm"]) != diameter_mm or row["trial"] == "Practice":
+            practice = row["trial"] == "Practice"
+            if int(row["diameter_mm"]) != diameter_mm or (practice and not include_practice):
                 continue
             if row["status"] != "saved":
                 print(f"Excluded {row['task']} trial {row['trial']} ({row['status']}): {row['detail']}")
                 continue
-            task, number = row["task"], int(row["trial"])
+            task = row["task"]
+            number = "Practice" if practice else int(row["trial"])
             relative = Path(row["file"])
             if relative.is_absolute() or ".." in relative.parts or relative.parts[:2] != (f"{diameter_mm}mm", task):
                 raise ValueError(f"Unexpected synchronized path: {relative}")
@@ -64,19 +68,42 @@ def load_force_trials(user, diameter_mm, successful_cycles_only=True):
                 data = np.loadtxt(source, delimiter=",", ndmin=2)
             if data.shape != (int(row["synced_rows"]), len(SYNC_HEADER)):
                 raise ValueError(f"Row or column count differs from the synchronization summary for {path}")
-            stamps, time, force = data[:, 0], data[:, 1], data[:, 2:]
+            stamps, time = data[:, 0], data[:, 1]
             baseline = float(row["baseline_source_timestamp_sec"])
             if (not np.all(np.diff(stamps) > 0) or not np.isfinite(stamps).all()
                     or not np.allclose(stamps - baseline, time, rtol=0, atol=1e-6)):
                 raise ValueError(f"Invalid synchronized time axis in {path}")
 
-            metadata = _participant_file(STUDY_DATA_DIR, user, relative.with_name("trial_metadata.json"))
-            cycles = []
+            # Older summaries stored the timestamped attempt directly in the CSV path.
+            source_folder = relative.parent
+            source_trial = row.get("source_trial")
+            if source_trial:
+                prefix = "Practice_" if practice else f"Trial{number}_"
+                if Path(source_trial).name != source_trial or not source_trial.startswith(prefix):
+                    raise ValueError(f"Unexpected source trial folder: {source_trial}")
+                source_folder = source_folder.with_name(source_trial)
+            metadata = _participant_file(STUDY_DATA_DIR, user, source_folder / "trial_metadata.json")
+            meta = {}
             if metadata.is_file():
                 meta = json.loads(metadata.read_text(encoding="utf-8"))
                 if meta["baseline_source_timestamp_sec"] != baseline:
                     raise ValueError(f"Trial baseline mismatch for {path}")
-                cycles = meta.get("cycle_results", [])
+            cycles = meta.get("cycle_results", [])
+            angle_path = metadata.with_name("rotation_axis_error.csv")
+            # New exports record the original boundaries. Older tables can be
+            # trimmed in memory with the same detector, without rewriting them.
+            saved_intervals = row.get("holding_intervals_source_sec")
+            holding_rows = int(row.get("holding_rows") or 0)
+            intervals = []
+            if remove_holding:
+                if saved_intervals:
+                    intervals = json.loads(saved_intervals)
+                else:
+                    data, intervals = trim_cycle_holds(data, angle_path, meta)
+                    holding_rows = len(stamps) - len(data)
+            elif holding_rows:
+                raise ValueError("To include holds, rerun synchronization with REMOVE_HOLDING = False.")
+            stamps, time, force = data[:, 0], data[:, 1], data[:, 2:]
             keep = np.isfinite(force).all(axis=1)
             if successful_cycles_only:
                 if not cycles:
@@ -86,10 +113,13 @@ def load_force_trials(user, diameter_mm, successful_cycles_only=True):
                 raise ValueError(f"Too few usable force samples in {path}")
             if number in groups.setdefault(task, {}):
                 raise ValueError(f"Duplicate synchronized trial for {task} {number}")
-            groups[task][number] = dict(time=time, force=force, keep=keep, cycles=cycles, baseline=baseline,
-                                        angle_path=metadata.with_name("rotation_axis_error.csv"))
+            groups[task][number] = dict(
+                time=time, force=force, keep=keep, cycles=cycles, baseline=baseline, angle_path=angle_path,
+                holding_rows=holding_rows, holding_intervals=np.asarray(intervals).reshape(-1, 2) - baseline,
+            )
     if not groups:
-        raise ValueError(f"No synchronized formal trials for {folder.name} at {diameter_mm} mm")
+        scope = "trials" if include_practice else "formal trials"
+        raise ValueError(f"No synchronized {scope} for {folder.name} at {diameter_mm} mm")
     return {name: groups[name] for name in ("Roll", "Pitch", "Yaw", "Gait") if name in groups}
 
 
@@ -222,17 +252,9 @@ def plot_weights(models, caption, cmap="RdBu_r"):
 
 def _accumulated_angle(trial):
     """Read the selected trial's signed rotation at the original Sensor 4 timestamps."""
-    path = trial["angle_path"]
-    if not path.is_file():
-        return np.empty((0, 2))
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        samples = []
-        for row in csv.DictReader(stream):
-            t = float(row["source_timestamp_sec"]) - trial["baseline"]
-            # Small steps still contribute to rotation even when their axis is unreliable.
-            valid = row["status"] in ("valid", "low_motion") and row["accumulated_angle_deg"]
-            samples.append((t, float(row["accumulated_angle_deg"]) if valid else np.nan))
-    return np.asarray(samples, dtype=float).reshape(-1, 2)
+    angle = read_accumulated_angle(trial["angle_path"])
+    angle[:, 0] -= trial["baseline"]
+    return angle
 
 
 @plt.rc_context(STYLE)
@@ -245,9 +267,22 @@ def plot_scores(trial, scores, caption, angle_color="#286DB8"):
     fig.text(.015, .95, "Principal component scores and accumulated rotation", weight="bold", fontsize=17)
     fig.text(.015, .90, caption, color="#444444")
     _shade_cycles(axes, trial["cycles"], trial["baseline"])
+    time = trial["time"]
+    holds = trial.get("holding_intervals", [])
+    if len(holds):
+        # Break the lines even in full-trial mode, where both sides can be finite.
+        midpoints = np.mean(holds, axis=1)
+        breaks = np.searchsorted(time, midpoints)
+        time = np.insert(time, breaks, midpoints)
+        scores = np.insert(np.asarray(scores, dtype=float), breaks, np.nan, axis=0)
+        for start, onset in holds:
+            for ax in axes[1:]:
+                span = ax.axvspan(start, onset, facecolor="#F0AD39", alpha=.33, linewidth=0, zorder=-1)
+        fig.legend([span], ["Excluded hold"], loc="center right", bbox_to_anchor=(.99, .905),
+                   frameon=False)
     limit = 1.08 * np.nanmax(np.abs(scores[:, :3])) or 1
     for j, ax in enumerate(axes[1:4]):
-        ax.plot(trial["time"], scores[:, j], lw=1.15, color="#151515")
+        ax.plot(time, scores[:, j], lw=1.15, color="#151515")
         ax.set_ylabel(f"PC{j+1}\n(N)")
         ax.set_ylim(-limit, limit)
     rotation = axes[-1]

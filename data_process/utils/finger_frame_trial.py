@@ -9,7 +9,7 @@ from matplotlib.font_manager import fontManager
 from matplotlib.ticker import MaxNLocator
 import numpy as np
 
-from data_process.utils.study_data import analysis_directory, read_trial_metadata
+from data_process.utils.study_data import analysis_directory, cycle_source_interval, read_trial_metadata
 from utils.gui.study_io import FINGERS, FORCE_HEADER, active_trial_metadata
 from utils.gui.study_model import load_trials
 
@@ -64,16 +64,6 @@ def _read_axis_error(path, baseline):
     return np.asarray(samples, dtype=float).reshape(-1, 2)
 
 
-def cycle_source_interval(cycle):
-    """A finger can lose contact between the arming pose and the next pose."""
-    start, end = cycle["start_source_timestamp_sec"], cycle["end_source_timestamp_sec"]
-    instant_loss = (start == end and cycle["failed"]
-                    and cycle.get("failure_reason") == "micro_finger_gaiting")
-    if not np.isfinite([start, end]).all() or (end <= start and not instant_loss):
-        raise ValueError(f"Invalid cycle interval ({start}, {end})")
-    return start, end
-
-
 def _shade_cycles(axes, cycles, baseline):
     band = axes[0]
     band.set_axis_off()
@@ -82,7 +72,14 @@ def _shade_cycles(axes, cycles, baseline):
         band.text(0.5, 0.5, "No recorded cycle intervals", transform=band.transAxes,
                   ha="center", va="center")
         return
-    for cycle in cycles:
+    # Regrasp gaps can leave very little room for labels even in short trials.
+    stagger = len(cycles) > 8
+    compact = stagger or any(
+        current["start_source_timestamp_sec"] > previous["end_source_timestamp_sec"]
+        for previous, current in zip(cycles, cycles[1:])
+    )
+    font_size = 8 if stagger else 9 if compact else 10
+    for index, cycle in enumerate(cycles):
         start, end = cycle_source_interval(cycle)
         start, end = start - baseline, end - baseline
         failed = cycle["failed"]
@@ -93,7 +90,7 @@ def _shade_cycles(axes, cycles, baseline):
             number = cycle["successful_cycle_number"]
             # Space adjacent hues apart, including in longer practice runs.
             color = hsv_to_rgb(((0.57 + (number - 1) * 0.39) % 1, 0.52, 0.94))
-            label = f"C{number}" if len(cycles) > 8 else f"Cycle {number}    {end - start:.2f} s"
+            label = f"C{number}" if compact else f"Cycle {number}    {end - start:.2f} s"
         for ax in axes:
             if start == end:
                 ax.axvline(start, color="#555555", linewidth=1, zorder=-2)
@@ -101,8 +98,9 @@ def _shade_cycles(axes, cycles, baseline):
             ax.axvspan(start, end, facecolor=color, alpha=0.46 if ax is band else 0.18,
                        edgecolor="#555555" if failed else "none", linewidth=0,
                        hatch="///" if failed else None, zorder=-2)
-        band.text((start + end) / 2, 0.5, label, transform=band.get_xaxis_transform(),
-                  ha="center", va="center", weight="bold", fontsize=9 if len(cycles) > 8 else 10)
+        y = (0.75, 0.25)[index % 2] if stagger else 0.5
+        band.text((start + end) / 2, y, label, transform=band.get_xaxis_transform(),
+                  ha="center", va="center", weight="bold", fontsize=font_size)
 
 
 @plt.rc_context({"font.family": FONT,

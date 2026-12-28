@@ -1,11 +1,14 @@
 """Synchronize active study recordings without modifying the source files."""
 
 import csv
+import json
 from pathlib import Path
+import shutil
 from tempfile import NamedTemporaryFile
 
 import numpy as np
 
+from data_process.utils.cycle_holding import trim_cycle_holds
 from data_process.utils.study_data import analysis_directory, read_trial_metadata
 from utils.diagnostics.study_recording import read_stream
 from utils.gui.study_io import FINGERS, FORCE_HEADER, POSE_FILES, POSE_HEADER, active_trial_metadata
@@ -23,6 +26,7 @@ SUMMARY_HEADER = (
     "thumb_hz", "index_hz", "middle_hz", "sensor4_hz",
     "reference_rows", "synced_rows", "rows_with_missing_force",
     "baseline_source_timestamp_sec", "first_time_sec", "last_time_sec", "file", "detail",
+    "holding_rows", "holding_intervals_source_sec", "source_trial",
 )
 
 
@@ -73,7 +77,7 @@ def _write_csv(path, header, rows):
         temporary.unlink(missing_ok=True)
 
 
-def _sync_recording(folder, meta, destination):
+def _sync_recording(folder, meta, destination, remove_holding):
     schema = meta["finger_force_schema"]
     if (schema["coordinate_frame"] != "finger" or not schema["bias_applied"]
             or schema["units"]["force"] != "N"):
@@ -86,6 +90,12 @@ def _sync_recording(folder, meta, destination):
     if sensor4[0] != baseline:
         raise ValueError("Sensor 4 first timestamp differs from the trial baseline")
     table, reference, rates = synchronize_streams(forces, sensor4, baseline)
+    aligned_rows = len(table)
+    intervals = []
+    if remove_holding:
+        table, intervals = trim_cycle_holds(table, folder / "rotation_axis_error.csv", meta)
+        if not len(table):
+            raise ValueError("No synchronized rows remain after removing cycle-start holds")
     _write_csv(destination, SYNC_HEADER, table)
     return {
         "status": "saved", "reference": reference,
@@ -94,22 +104,42 @@ def _sync_recording(folder, meta, destination):
         "synced_rows": len(table), "rows_with_missing_force": int(np.isnan(table[:, 2:]).any(axis=1).sum()),
         "baseline_source_timestamp_sec": baseline,
         "first_time_sec": table[0, 1], "last_time_sec": table[-1, 1],
+        "holding_rows": aligned_rows - len(table),
+        "holding_intervals_source_sec": json.dumps(intervals) if remove_holding else "",
     }
 
 
-def synchronize_user(user, include_practice=True):
-    """Write a time-aligned force table per active recording and one participant summary."""
-    participant = analysis_directory(STUDY_DATA_DIR, user)
+def _reset_output(participant):
+    """Clear only this participant's derived files before writing a fresh export."""
     output = SYNC_DIR / participant.name
-    active = active_trial_metadata(participant, load_trials(PROTOCOL))
+    target = output.resolve()
+    if SYNC_DIR.is_symlink() or output.is_symlink():
+        raise ValueError(f"Unsafe synchronization output directory: {output}")
+    for source in (STUDY_DATA_DIR.resolve(), participant.resolve()):
+        if target.is_relative_to(source) or source.is_relative_to(target):
+            raise ValueError(f"Synchronization output overlaps the original recordings: {output}")
+    if output.exists():
+        shutil.rmtree(output)
+    output.mkdir(parents=True)
+    return output
+
+
+def synchronize_user(user, include_practice=True, *, remove_holding=True):
+    """Replace one participant's export with the latest active recordings."""
+    participant = analysis_directory(STUDY_DATA_DIR, user)
+    active = [(spec, path) for spec, path in active_trial_metadata(participant, load_trials(PROTOCOL))
+              if include_practice or not spec.practice]
+    if not active:
+        raise FileNotFoundError(f"No matching active recordings in {participant}")
+
+    output = _reset_output(participant)
     summary = []
     for spec, path in sorted(active, key=lambda pair: pair[1]):
-        if spec.practice and not include_practice:
-            continue
-        source = path.parents[3]
-        relative = path.parent.relative_to(source) / "synced_forces.csv"
+        trial = "Practice" if spec.practice else f"Trial{spec.repetition}"
+        relative = Path(f"{spec.diameter_mm}mm") / spec.task_name / trial / "synced_forces.csv"
         row = {"diameter_mm": spec.diameter_mm, "task": spec.task_name,
-               "trial": "Practice" if spec.practice else spec.repetition}
+               "trial": "Practice" if spec.practice else spec.repetition,
+               "source_trial": path.parent.name}
         try:
             meta = read_trial_metadata(path, spec)
             if meta["demo"] or not meta["data_recorded"] or meta["result"] != "completed":
@@ -117,13 +147,11 @@ def synchronize_user(user, include_practice=True):
             elif meta.get("write_error"):
                 raise ValueError(meta["write_error"])
             else:
-                row.update(_sync_recording(path.parent, meta, output / relative))
+                row.update(_sync_recording(path.parent, meta, output / relative, remove_holding))
                 row["file"] = relative.as_posix()
         except (OSError, KeyError, ValueError, TypeError) as exc:
             row.update(status="error", detail=f"{path.parent.name}: {exc}")
         summary.append(row)
-    if not summary:
-        raise FileNotFoundError(f"No matching active recordings in {participant}")
     _write_csv(output / "sync_summary.csv", SUMMARY_HEADER,
                ([row.get(key, "") for key in SUMMARY_HEADER] for row in summary))
     return output, summary
