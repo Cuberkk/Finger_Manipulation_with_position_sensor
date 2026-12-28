@@ -43,8 +43,12 @@ def _participant_file(root, user, relative):
 
 
 def load_force_trials(user, diameter_mm, successful_cycles_only=True, *,
-                      remove_holding=True, include_practice=False):
-    """Load numbered trials and optionally the separate Practice recording for each task."""
+                      remove_holding=True, include_practice=False, allow_empty=False):
+    """Load formal trials and optional practice for one diameter.
+
+    With allow_empty, an absent diameter returns an empty mapping. Missing
+    files for a saved recording still raise an error.
+    """
     summary = _participant_file(SYNC_DIR, user, "sync_summary.csv")
     folder = summary.parent
     groups = {}
@@ -54,7 +58,7 @@ def load_force_trials(user, diameter_mm, successful_cycles_only=True, *,
             if int(row["diameter_mm"]) != diameter_mm or (practice and not include_practice):
                 continue
             if row["status"] != "saved":
-                print(f"Excluded {row['task']} trial {row['trial']} ({row['status']}): {row['detail']}")
+                print(f"{diameter_mm} mm excluded {row['task']} trial {row['trial']} ({row['status']}): {row['detail']}")
                 continue
             task = row["task"]
             number = "Practice" if practice else int(row["trial"])
@@ -117,7 +121,7 @@ def load_force_trials(user, diameter_mm, successful_cycles_only=True, *,
                 time=time, force=force, keep=keep, cycles=cycles, baseline=baseline, angle_path=angle_path,
                 holding_rows=holding_rows, holding_intervals=np.asarray(intervals).reshape(-1, 2) - baseline,
             )
-    if not groups:
+    if not groups and not allow_empty:
         scope = "trials" if include_practice else "formal trials"
         raise ValueError(f"No synchronized {scope} for {folder.name} at {diameter_mm} mm")
     return {name: groups[name] for name in ("Roll", "Pitch", "Yaw", "Gait") if name in groups}
@@ -127,25 +131,55 @@ STYLE = {"font.family": FONT, "font.size": 11, "axes.spines.top": False, "axes.s
          "figure.facecolor": "white", "axes.facecolor": "white", "axes.edgecolor": "#999999"}
 
 
-@plt.rc_context(STYLE)
 def plot_variance(models, trials, caption, task_colors=None):
     """Compare individual and cumulative variance using a shared task legend."""
+    return plot_variance_by_diameter({None: models}, {None: trials}, caption, task_colors)
+
+
+@plt.rc_context(STYLE)
+def plot_variance_by_diameter(models_by_mm, trials_by_mm, caption, task_colors=None):
+    """Keep the same task colors, axis limits and row positions across diameters."""
     colors = {"Roll": "#C64941", "Pitch": "#16815F", "Yaw": "#286DB8", "Gait": "#8453A6"}
     if task_colors:
         colors.update(task_colors)
-    count = len(models)
-    height = 5.85 + .36 * count
-    fig = plt.figure(figsize=(12.8, height))
+    tasks = [task for task in colors if any(task in models for models in models_by_mm.values())]
+    paired = len(models_by_mm) > 1
+    count = len(tasks)
+    height = (8.8 if paired else 5.85) + .36 * count
+    fig = plt.figure(figsize=(14 if paired else 12.8, height))
     fig.text(.025, 1 - .34 / height, "Explained force variance by task", fontsize=18, weight="bold")
     fig.text(.025, 1 - .63 / height, caption, fontsize=11, color="#444444")
-    grid = fig.add_gridspec(1, 2, left=.065, right=.955, top=1 - 1.26 / height,
-                            bottom=1 - 4.17 / height, wspace=.21)
-    bars, curves = [fig.add_subplot(cell) for cell in grid]
+    grid = fig.add_gridspec(2 if paired else 1, 2, left=.065, right=.955, top=1 - 1.26 / height,
+                            bottom=1 - (7.12 if paired else 4.17) / height, wspace=.21, hspace=.45)
+    peak = max(m["percent"][0] for models in models_by_mm.values() for m in models.values())
+    limit = min(100, 10 * np.ceil(peak / 10 + .25))
+    legend = {}
+    for col, (mm, models) in enumerate(models_by_mm.items()):
+        bars = fig.add_subplot(grid[0, col])
+        curves = fig.add_subplot(grid[1, col] if paired else grid[0, 1])
+        left, width = (.019 + .493 * col, .468) if paired else (.025, .95)
+        table = fig.add_axes([left, .46 / height, width, (.36 * (count + 1)) / height])
+        prefix = f"{mm} mm   ·   " if mm is not None else ""
+        _variance_panel(bars, curves, table, models, trials_by_mm[mm], tasks, colors, prefix, limit, paired)
+        handles, labels = curves.get_legend_handles_labels()
+        legend.update(zip(labels, handles))
+    fig.legend([legend[t] for t in tasks], tasks, loc="upper right", bbox_to_anchor=(.985, 1 - .12 / height),
+               ncol=count, frameon=False, handlelength=2.6, columnspacing=1.5, fontsize=11)
+    fig.text(.025, .16 / height, "K90 and K95 give the fewest components needed to explain 90% and 95% of variance.",
+             color="#444444", fontsize=10)
+    return fig
+
+
+def _variance_panel(bars, curves, table, models, trials, tasks, colors, prefix, limit, paired):
+    count = len(tasks)
     components = np.arange(1, 10)
     width = .8 / count
     rows = []
-    for i, (task, model) in enumerate(models.items()):
-        percent = model["percent"]
+    for i, task in enumerate(tasks):
+        if task not in models:
+            rows.append([task, "No data"])
+            continue
+        percent = models[task]["percent"]
         cumulative = np.cumsum(percent)
         offset = (i - (count - 1) / 2) * width
         bars.bar(components + offset, percent, width=.9 * width, color=colors[task])
@@ -159,7 +193,7 @@ def plot_variance(models, trials, caption, task_colors=None):
 
     for ax, title, label in ((bars, "Variance per component", "Principal component"),
                              (curves, "Cumulative variance", "Number of components")):
-        ax.set_title(title, loc="left", fontsize=13, weight="bold", pad=11)
+        ax.set_title(prefix + title, loc="left", fontsize=13, weight="bold", pad=11)
         ax.set_xticks(components)
         ax.set_xlabel(label, labelpad=8)
         ax.yaxis.set_major_formatter(PercentFormatter(100, decimals=0))
@@ -168,18 +202,12 @@ def plot_variance(models, trials, caption, task_colors=None):
         ax.set_axisbelow(True)
         ax.grid(axis="y", color="#dedede", lw=.7)
     bars.set_xlim(.45, 9.55)
-    bars.set_ylim(0, min(100, 10 * np.ceil(max(m["percent"][0] for m in models.values()) / 10 + .25)))
+    bars.set_ylim(0, limit)
     curves.set(xlim=(.85, 9.15), ylim=(0, 104), yticks=range(0, 101, 20))
     for level, ls in ((90, "--"), (95, ":")):
         curves.axhline(level, lw=.95, ls=ls, color="#666666", zorder=1)
         curves.annotate(f"{level}%", (1, level), xycoords=curves.get_yaxis_transform(),
                         xytext=(5, 0), textcoords="offset points", va="center", fontsize=9, color="#444444")
-    curves.legend(loc="upper right", bbox_to_anchor=(.985, 1 - .12 / height),
-                  bbox_transform=fig.transFigure, ncol=count, frameon=False, handlelength=2.6,
-                  columnspacing=1.5, fontsize=11)
-
-    # Keep the table monochrome, independent of the task palette.
-    table = fig.add_axes([.025, .46 / height, .95, (.36 * (count + 1)) / height])
     table.set(xlim=(0, 1), ylim=(0, count + 1))
     table.set_axis_off()
     table.axhspan(count, count + 1, color="#eeeeee", lw=0)
@@ -189,22 +217,23 @@ def plot_variance(models, trials, caption, task_colors=None):
         y = count - i
         for x, value in zip(columns, row):
             table.text(x, y + .5, value, ha="left" if x == columns[0] else "center",
-                       va="center", fontsize=11, weight="bold" if not i or x == columns[0] else "normal")
+                       va="center", fontsize=10 if paired else 11, weight="bold" if not i or x == columns[0] else "normal")
         table.axhline(y, color="#aaaaaa" if not i else "#d4d4d4", lw=.7)
-    fig.text(.025, .16 / height, "K90 and K95 give the fewest components needed to explain 90% and 95% of variance.",
-             color="#444444", fontsize=10)
-    return fig
 
 
-def _heatmap(ax, values, cmap, low, high, ticks, tick_format):
+def _heatmap(ax, values, cmap, low, high):
     """Accept a Matplotlib palette name or a sequence of custom colors."""
     if isinstance(cmap, (tuple, list)):
         cmap = LinearSegmentedColormap.from_list("custom", cmap)
-    image = ax.imshow(values, cmap=cmap, vmin=low, vmax=high, aspect="auto")
-    bar = ax.figure.colorbar(image, ax=ax, fraction=.04, pad=.025, ticks=ticks, format=tick_format)
+    return ax.imshow(values, cmap=cmap, vmin=low, vmax=high, aspect="auto")
+
+
+def _shared_scale(axes, ticks, tick_format):
+    image = axes[0].images[0]
+    bar = image.figure.colorbar(image, ax=list(axes), fraction=.04 / len(axes), pad=.018,
+                                ticks=ticks, format=tick_format)
     bar.outline.set_visible(False)
     bar.ax.tick_params(length=0, labelsize=9, pad=5)
-    return image
 
 
 def _label_color(image, value):
@@ -214,18 +243,39 @@ def _label_color(image, value):
     return "black" if linear @ [.2126, .7152, .0722] > .179 else "white"
 
 
-@plt.rc_context(STYLE)
 def plot_weights(models, caption, cmap="RdBu_r"):
     """Plot signed coefficients on a common scale centered on zero."""
-    n = len(models)
-    fig, ax = plt.subplots(figsize=(12, 1.8 + 1.43 * n))
-    fig.subplots_adjust(left=.225, right=.955, bottom=.04, top=1 - 1.46 / fig.get_figheight())
+    return plot_weights_by_diameter({None: models}, caption, cmap)
+
+
+@plt.rc_context(STYLE)
+def plot_weights_by_diameter(models_by_mm, caption, cmap="RdBu_r"):
+    """Show the same task rows and one signed color scale for all diameters."""
+    tasks = list(dict.fromkeys(task for models in models_by_mm.values() for task in models))
+    paired = len(models_by_mm) > 1
+    labeled = None not in models_by_mm
+    top = 1.82 if labeled else 1.46
+    fig, grid = plt.subplots(1, len(models_by_mm), squeeze=False,
+                             figsize=(15.4 if paired else 12, top + .34 + 1.43 * len(tasks)))
+    fig.subplots_adjust(left=.125 if paired else .225, right=.95, bottom=.04,
+                        top=1 - top / fig.get_figheight(), wspace=.22)
     fig.text(.015, 1 - .32 / fig.get_figheight(), "Finger contributions to the first three PCs",
              fontsize=17, weight="bold")
     fig.text(.015, 1 - .61 / fig.get_figheight(), caption, color="#444444")
-    weights = np.vstack([m["weights"][:3] for m in models.values()])
-    image = _heatmap(ax, weights, cmap, -1, 1, [-1, -.5, 0, .5, 1], "%g")
-    ax.set_xticks(range(9), ["Fx", "Fy", "Fz"] * 3)
+    for col, (mm, models) in enumerate(models_by_mm.items()):
+        ax = grid[0, col]
+        if labeled:
+            ax.set_title(f"{mm} mm", fontsize=14, weight="bold", pad=54)
+        _weight_panel(ax, models, tasks, cmap, show_tasks=col == 0)
+    _shared_scale(grid[0], [-1, -.5, 0, .5, 1], "%g")
+    return fig
+
+
+def _weight_panel(ax, models, tasks, cmap, show_tasks):
+    weights = np.vstack([models[t]["weights"][:3] if t in models else np.full((3, 9), np.nan)
+                         for t in tasks])
+    image = _heatmap(ax, weights, cmap, -1, 1)
+    ax.set_xticks(range(9), ["Traction", "Lateral", "Normal"] * 3, fontsize=10)
     ax.xaxis.tick_top()
     ax.tick_params(length=0, pad=6)
     ax.set_yticks([])
@@ -236,18 +286,22 @@ def plot_weights(models, caption, cmap="RdBu_r"):
                     ha="center", weight="bold", fontsize=12)
     for x in (2.5, 5.5):
         ax.axvline(x, color="white", lw=3)
-    for i, (task, model) in enumerate(models.items()):
-        ax.text(-3.0, 3*i+1, task, weight="bold", va="center", fontsize=12)
+    for i, task in enumerate(tasks):
+        if show_tasks:
+            ax.text(-3.1, 3*i+1, task, weight="bold", va="center", fontsize=12)
         if i:
             ax.axhline(3*i-.5, color="#999999", lw=1)
+        if task not in models:
+            ax.text(4, 3*i+1, "No data", ha="center", va="center", color="#555555")
+            continue
+        model = models[task]
         for j in range(3):
             y = 3*i+j
-            ax.text(-1.96, y, f"PC{j+1}", va="center")
+            ax.text(-1.96, y, f"PC{j+1}", va="center", fontsize=10)
             ax.text(-.62, y, f"{model['percent'][j]:.1f}%", ha="right", va="center", color="#444444")
             for x, value in enumerate(weights[y]):
                 ax.text(x, y, f"{value:+.2f}" if abs(value) >= .005 else "0.00", ha="center", va="center",
                         color=_label_color(image, value), fontsize=10.5)
-    return fig
 
 
 def _accumulated_angle(trial):
@@ -257,18 +311,13 @@ def _accumulated_angle(trial):
     return angle
 
 
-@plt.rc_context(STYLE)
-def plot_scores(trial, scores, caption, angle_color="#286DB8"):
-    """Compare force scores and signed accumulated rotation on a common time axis."""
+def _plot_score_column(axes, trial, scores, angle_color, limit):
+    """Keep cycle, score and angle data on this recording's own time axis."""
     angle = _accumulated_angle(trial)
-    fig, axes = plt.subplots(5, 1, figsize=(12, 7.4), sharex=True,
-                             gridspec_kw={"height_ratios": [.24, 1, 1, 1, 1]})
-    fig.subplots_adjust(left=.125, right=.99, top=.86, bottom=.085, hspace=.11)
-    fig.text(.015, .95, "Principal component scores and accumulated rotation", weight="bold", fontsize=17)
-    fig.text(.015, .90, caption, color="#444444")
     _shade_cycles(axes, trial["cycles"], trial["baseline"])
     time = trial["time"]
     holds = trial.get("holding_intervals", [])
+    span = None
     if len(holds):
         # Break the lines even in full-trial mode, where both sides can be finite.
         midpoints = np.mean(holds, axis=1)
@@ -278,50 +327,146 @@ def plot_scores(trial, scores, caption, angle_color="#286DB8"):
         for start, onset in holds:
             for ax in axes[1:]:
                 span = ax.axvspan(start, onset, facecolor="#F0AD39", alpha=.33, linewidth=0, zorder=-1)
-        fig.legend([span], ["Excluded hold"], loc="center right", bbox_to_anchor=(.99, .905),
-                   frameon=False)
-    limit = 1.08 * np.nanmax(np.abs(scores[:, :3])) or 1
     for j, ax in enumerate(axes[1:4]):
         ax.plot(time, scores[:, j], lw=1.15, color="#151515")
-        ax.set_ylabel(f"PC{j+1}\n(N)")
         ax.set_ylim(-limit, limit)
     rotation = axes[-1]
-    rotation.set_ylabel("Accumulated\nangle (°)")
     if np.isfinite(angle[:, 1]).any():
         rotation.plot(angle[:, 0], angle[:, 1], color=angle_color, lw=1.65, label="Accumulated angle")
     else:
         rotation.text(.5, .7, "No recorded accumulated angle", ha="center", transform=rotation.transAxes)
     for ax in axes[1:]:
         ax.axhline(0, lw=.75, color="#777777", zorder=0)
-        ax.yaxis.label.set(rotation=0, va="center", ha="center", weight="bold")
-        ax.yaxis.set_label_coords(-.093, .5)
         ax.spines[:].set_visible(False)
         ax.tick_params(length=0)
         ax.yaxis.set_major_locator(MaxNLocator(nbins=4, min_n_ticks=3))
         ax.margins(x=0)
     axes[-1].set_xlabel("Time from Sensor 4 baseline (s)", labelpad=8)
+    return span
+
+
+def plot_scores(trial, scores, caption, angle_color="#286DB8"):
+    """Compare force scores and signed accumulated rotation on a common time axis."""
+    return plot_score_comparison({None: (trial, scores)}, caption, angle_color)
+
+
+@plt.rc_context(STYLE)
+def plot_score_comparison(panels, caption, angle_color="#286DB8"):
+    """Plot one column per diameter with shared force and rotation scales."""
+    paired = len(panels) > 1
+    dense = paired and any(len(trial["cycles"]) > 16 for trial, _ in panels.values())
+    fig, grid = plt.subplots(5, len(panels), figsize=(13.6, 7.9) if paired else (12, 7.4),
+                             sharex="col", sharey="row", squeeze=False,
+                             gridspec_kw={"height_ratios": [.52 if dense else .24, 1, 1, 1, 1]})
+    fig.subplots_adjust(left=.105 if paired else .125, right=.99, top=.815 if paired else .86,
+                        bottom=.085, hspace=.11, wspace=.08)
+    fig.text(.015, .95, "Principal component scores and accumulated rotation", weight="bold", fontsize=17)
+    fig.text(.015, .90, caption, color="#444444")
+    limit = 1.08 * max(np.nanmax(np.abs(scores[:, :3])) for _, scores in panels.values()) or 1
+    hold_span = None
+    for axes, (mm, (trial, scores)) in zip(grid.T, panels.items()):
+        span = _plot_score_column(axes, trial, scores, angle_color, limit)
+        if span is not None:
+            hold_span = span
+        if mm is not None:
+            axes[0].set_title(f"{mm} mm", weight="bold", fontsize=13, pad=9)
+        if paired:
+            # Short labels keep narrow or failed attempts readable in each column.
+            cycles = trial["cycles"]
+            rows = 4 if dense else 2 if len(cycles) > 5 else 1
+            for i, (label, cycle) in enumerate(zip(axes[0].texts, cycles)):
+                if not cycle["failed"]:
+                    label.set_text(f"C{cycle['successful_cycle_number']}")
+                label.set_y(1 - (i % rows + .5) / rows)
+                label.set_fontsize(8 if rows > 1 else 10)
+    for ax, label in zip(grid[1:, 0], ["PC1\n(N)", "PC2\n(N)", "PC3\n(N)", "Accumulated\nangle (°)"]):
+        ax.set_ylabel(label, rotation=0, va="center", ha="center", weight="bold")
+        ax.yaxis.set_label_coords(-.16 if paired else -.093, .5)
+    if hold_span is not None:
+        fig.legend([hold_span], ["Excluded hold"], loc="center right", bbox_to_anchor=(.99, .905),
+                   frameon=False)
+    return fig
+
+
+def plot_transfer(matrix, tasks, k, folds, caption, cmap="YlGnBu"):
+    """Plot the fraction of centered held-out variation captured by each task basis."""
+    return plot_transfer_by_diameter({None: (matrix, tasks, folds)}, k, caption, cmap)
+
+
+@plt.rc_context(STYLE)
+def plot_transfer_by_diameter(panels, k, caption, cmap="YlGnBu"):
+    """Show each diameter's held-out results with its own fold count."""
+    paired = len(panels) > 1
+    n = max(len(tasks) for _, tasks, _ in panels.values())
+    fig, grid = plt.subplots(1, len(panels), squeeze=False, figsize=(14 if paired else 9, 2.1 + .72 * n))
+    fig.subplots_adjust(left=.1 if paired else .18, right=.94, bottom=.05,
+                        top=1 - 1.58 / fig.get_figheight(), wspace=.27)
+    fig.text(.02, 1 - .34 / fig.get_figheight(), "Force variance captured on held-out trials",
+             fontsize=17, weight="bold")
+    fig.text(.02, 1 - .65 / fig.get_figheight(), f"{caption}    /    {k} PCs", color="#444444")
+    for ax, (mm, (matrix, tasks, folds)) in zip(grid[0], panels.items()):
+        prefix = f"{mm} mm   ·   " if mm is not None else ""
+        ax.set_title(f"{prefix}{folds} folds   ·   Test task", weight="bold", fontsize=12, pad=12)
+        _transfer_panel(ax, matrix, tasks, cmap)
+    _shared_scale(grid[0], [0, 25, 50, 75, 100], "%d%%")
     return fig
 
 
 @plt.rc_context(STYLE)
-def plot_transfer(matrix, tasks, k, folds, caption, cmap="YlGnBu"):
-    """Plot the fraction of centered held-out variation captured by each task basis."""
-    n = len(tasks)
-    fig, ax = plt.subplots(figsize=(8.6, 2.1 + .72 * n))
-    fig.subplots_adjust(left=.18, right=.935, bottom=.05, top=1 - 1.58 / fig.get_figheight())
-    fig.text(.02, 1 - .34 / fig.get_figheight(), "Force variance captured on held-out trials",
+def plot_cross_diameter_summary(matrices, folds_by_task, k, caption, cmap="YlGnBu"):
+    """Show one held-out 50/80 mm transfer matrix per task on a common scale."""
+    count = len(matrices)
+    fig, grid = plt.subplots(1, count, squeeze=False, figsize=(max(8.5, 1.8 + 3.35 * count), 4.35))
+    fig.subplots_adjust(left=.09 if count > 2 else .16, right=.94, top=.64, bottom=.13, wspace=.38)
+    fig.text(.02, .92, "Cross-diameter variance explained within each task", fontsize=17, weight="bold")
+    fig.text(.02, .85, f"{caption}    /    {k} {'PC' if k == 1 else 'PCs'}    /    Held-out formal trials",
+             color="#444444")
+    for col, (task, matrix) in enumerate(matrices.items()):
+        ax = grid[0, col]
+        ax.set_title(f"{task}   ·   {len(folds_by_task[task])} folds", weight="bold", fontsize=12, pad=12)
+        _transfer_panel(ax, matrix, ["50 mm", "80 mm"], cmap,
+                        ylabel="Training diameter" if col == 0 else "")
+        ax.set_xlabel("Test diameter", weight="bold", labelpad=10)
+    _shared_scale(grid[0], [0, 25, 50, 75, 100], "%d%%")
+    return fig
+
+
+@plt.rc_context(STYLE)
+def plot_cross_trial_by_diameter(panels, task, k, caption, cmap="YlGnBu"):
+    """Plot single-trial transfer for one diameter or ordered (training, test) pairs."""
+    paired = len(panels) > 1
+    cross_size = isinstance(next(iter(panels)), tuple)
+    title = "Cross-diameter variance explained by trial" if cross_size else "Cross-trial variance explained"
+    fig, grid = plt.subplots(1, len(panels), squeeze=False, figsize=(15 if paired else 8.5, 7.2))
+    fig.subplots_adjust(left=.07 if paired else .12, right=.94 if paired else .91,
+                        bottom=.05, top=1 - 1.58 / fig.get_figheight(), wspace=.16)
+    fig.text(.02, 1 - .34 / fig.get_figheight(), f"{task}   ·   {title}",
              fontsize=17, weight="bold")
     fig.text(.02, 1 - .65 / fig.get_figheight(),
-             f"{caption}    /    {k} PCs    /    {folds} folds", color="#444444")
-    image = _heatmap(ax, matrix, cmap, 0, 100, [0, 25, 50, 75, 100], "%d%%")
-    ax.set(xticks=range(n), xticklabels=tasks, yticks=range(n), yticklabels=tasks)
+             f"{caption}    /    {k} {'PC' if k == 1 else 'PCs'}    /    Formal trials only", color="#444444")
+    for ax, (mm, matrix) in zip(grid[0], panels.items()):
+        heading = f"Train {mm[0]} mm   →   Test {mm[1]} mm" if cross_size else f"{mm} mm   ·   Test trial"
+        ax.set_title(heading, weight="bold", fontsize=12, pad=12)
+        _transfer_panel(ax, matrix, range(len(matrix)), cmap, ylabel="Training trial", fontsize=9.5,
+                        bold_diagonal=not cross_size)
+        if not np.isfinite(matrix).any():
+            ax.text(.5, .5, "No usable formal trials", transform=ax.transAxes, ha="center", va="center")
+    _shared_scale(grid[0], [0, 25, 50, 75, 100], "%d%%")
+    return fig
+
+
+def _transfer_panel(ax, matrix, labels, cmap, *, ylabel="Training task", fontsize=13, bold_diagonal=True):
+    n = len(labels)
+    image = _heatmap(ax, matrix, cmap, 0, 100)
+    ax.set_facecolor("#eeeeee")
+    ax.set(xticks=range(n), xticklabels=labels, yticks=range(n), yticklabels=labels)
     ax.xaxis.tick_top()
-    ax.set_title("Test task", weight="bold", fontsize=12, pad=12)
-    ax.set_ylabel("Training task", weight="bold", labelpad=15)
+    ax.set_ylabel(ylabel, weight="bold", labelpad=15)
     ax.tick_params(length=0, pad=8)
     for spine in ax.spines.values():
         spine.set_visible(False)
     for (i, j), value in np.ndenumerate(matrix):
-        ax.text(j, i, f"{value:.1f}%", ha="center", va="center", fontsize=13,
-                color=_label_color(image, value), weight="bold" if i == j else "normal")
-    return fig
+        if not np.isfinite(value):
+            continue
+        ax.text(j, i, f"{value:.1f}%", ha="center", va="center", fontsize=fontsize,
+                color=_label_color(image, value), weight="bold" if bold_diagonal and i == j else "normal")
