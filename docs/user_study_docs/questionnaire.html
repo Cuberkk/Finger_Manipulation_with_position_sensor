@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
-<title>Post-session questionnaire | Finger Manipulation Study</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Pre-study questionnaire | Finger Manipulation Study</title>
 <style>
 :root {
   color-scheme: light;
@@ -20,30 +20,28 @@
   background: #f5f7fb;
 }
 * {box-sizing: border-box}
-body, h1, h2, p, fieldset, legend, dl, dd {margin: 0}
+body, h1, h2, p, dl, dd {margin: 0}
 [hidden] {display: none !important}
-button, input, select, textarea {color: inherit; font: inherit; touch-action: manipulation}
-button, select, label:has(input:is([type=radio],[type=checkbox])) {cursor: pointer}
+button, input, select {color: inherit; font: inherit; touch-action: manipulation}
+button, select, .choice {cursor: pointer}
 button {border: 0; background: none; font-weight: 600; padding: 0}
 :focus-visible {outline: 3px solid #6889f5; outline-offset: 3px}
 h1:focus {outline: none}
 svg {display: block; flex-shrink: 0}
 .wrap {width: min(1140px, 92%); margin: auto}
 header {background: white; border-bottom: 1px solid var(--line)}
-header .wrap, .brand, .meta, .meta span, .progress-label, .actions, .start-over, .exports {
+header .wrap, .brand, .meta, .meta span, .progress-label, .actions, .start-over {
   display: flex; align-items: center; gap: 10px;
 }
 header .wrap {justify-content: space-between; min-height: 76px}
 .brand {font-size: 1.17rem; font-weight: 700; letter-spacing: -.03em}
 .logo {color: var(--blue); margin-left: -3px}
-.brand small {font-size: .94rem; font-weight: 400; letter-spacing: 0; padding-left: 20px;
-  margin-left: 10px; color: var(--muted); border-left: 1px solid #cdd5e3}
 .meta {gap: 24px; color: var(--muted); font-size: .92rem}
 .meta span {gap: 7px}
 form.wrap {display: grid; grid-template-columns: 245px minmax(0, 1fr); gap: 42px;
   align-items: start; margin-block: 36px 64px}
 aside {position: sticky; top: 22px; padding-top: 6px}
-label[for=user_id], .follow-up {display: block; font-weight: 600; font-size: .98rem}
+label[for=user_id], .measurements label {display: block; font-weight: 600; font-size: .98rem}
 .participant {display: grid; grid-template-columns: auto minmax(0, 1fr)}
 .participant label, .participant p {grid-column: 1 / -1}
 .participant span, #user_id {margin-top: 7px; border: 1px solid #bcc8da; min-height: 48px}
@@ -52,11 +50,8 @@ label[for=user_id], .follow-up {display: block; font-weight: 600; font-size: .98
 #user_id {background: white; border-radius: 0 9px 9px 0; padding-inline: 10px;
   font-variant-numeric: tabular-nums; min-width: 0}
 #user_id:invalid {color: var(--muted)}
-input[type=text], textarea {display: block; background: white; border-radius: 9px; margin-top: 7px;
-  padding: 11px 13px; border: 1px solid #bcc8da; width: 100%; min-width: 0}
-input::placeholder, textarea::placeholder {color: #687994; opacity: 1}
-textarea {resize: vertical; min-height: 94px}
-.id-hint, .privacy, .progress-label, .start-over, .error, .ends, .scale-note {
+input::placeholder {color: #687994; opacity: 1}
+.id-hint, .privacy, .progress-label, .start-over, .error, .scale-note {
   font-size: .91rem; color: var(--muted);
 }
 .id-hint {margin-top: 7px}
@@ -68,21 +63,12 @@ progress {appearance: none; border: 0; background: #dee5f3; height: 6px;
 progress::-webkit-progress-bar {background: #dee5f3}
 progress::-webkit-progress-value {background: var(--blue); border-radius: 8px}
 progress::-moz-progress-bar {background: var(--blue)}
-nav {display: grid; gap: 4px}
-nav button {display: flex; align-items: center; text-align: left; color: var(--muted); gap: 13px;
-  padding: 12px; border-radius: 10px; font-size: .98rem; line-height: 1.35; font-weight: 500}
-nav button:hover {background: #e9eef7}
-nav b {display: grid; place-items: center; color: var(--muted); font-size: .9rem; flex-shrink: 0;
-  width: 30px; height: 30px; background: white; border: 1px solid #cbd5e4; border-radius: 50%}
-nav .done b {color: #126c58; border-color: #b7e4d8; background: #dff5ee}
-nav button[aria-current] {background: #e6ecff; color: #284abc; font-weight: 600}
-nav button[aria-current] b {background: var(--blue); color: white; border-color: transparent}
 .privacy {border-top: 1px solid #d8e0ec; margin-top: 20px; padding-top: 20px}
 .start-over {padding-block: 10px; margin-top: 6px; gap: 7px; font-weight: 500}
-.start-over:hover, .edit:hover {text-decoration: underline}
+.start-over:hover {text-decoration: underline}
 main {min-width: 0; background: white; border: 1px solid var(--line); border-radius: 20px;
   box-shadow: 0 3px 13px #21336606}
-.intro {position: relative; overflow: hidden; padding: 29px var(--gutter) 27px;
+.intro {position: relative; overflow: hidden; padding: 22px var(--gutter);
   border-radius: 19px 19px 0 0; border-bottom: 1px solid #dbe4f9;
   background: linear-gradient(to right, #eff3ff 30%, white 70%)}
 #art {position: absolute; right: 1.2%; width: 30%; height: calc(100% - 24px); top: 12px; object-fit: contain}
@@ -91,16 +77,15 @@ main {min-width: 0; background: white; border: 1px solid var(--line); border-rad
 h1 {font-size: clamp(1.85rem, 2.6vw, 2.3rem); line-height: 1.15; letter-spacing: -.035em; margin: 8px 0 10px}
 #intro {color: #415373; text-wrap: pretty}
 .page {padding-inline: var(--gutter)}
-.question {padding-block: 26px; scroll-margin: 20px}
-.question + .question, .summary + .summary {border-top: 1px solid var(--line)}
+.question {padding-block: 20px; scroll-margin: 20px}
+.question + .question {border-top: 1px solid var(--line)}
 h2 {font-size: 1.17rem; line-height: 1.4; letter-spacing: -.015em}
 .qno {display: inline-block; font-size: .9rem; margin-right: 10px; color: var(--blue);
   letter-spacing: 0; vertical-align: 1px; font-weight: 700}
-.prompt {margin: 5px 0 15px; color: #34445f; text-wrap: pretty}
-fieldset, legend {min-width: 0; border: 0; padding: 0}
-.sr-only {position: absolute; height: 1px; width: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip-path: inset(50%); white-space: nowrap}
-.rating {display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 14px}
+.prompt {margin: 5px 0 12px; color: #34445f; text-wrap: pretty}
+.rating {display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; align-items: center; gap: 14px}
+.rating + .rating {margin-top: 8px}
+.rating label {font-weight: 600}
 .track {position: relative; min-width: 0; --fill: 0%; --thumb: white; --rim: #8299bc}
 .rated {--thumb: var(--blue); --rim: white}
 .track::before, .track::after {
@@ -109,7 +94,7 @@ fieldset, legend {min-width: 0; border: 0; padding: 0}
 .track::before {height: 6px; top: 19px; border-radius: 5px;
   background: linear-gradient(to right, var(--blue) var(--fill), #d2dced var(--fill))}
 .track::after {top: 30px; height: 5px; border-right: 1px solid #98abc8;
-  background: linear-gradient(to right, #98abc8 1px, transparent 1px) 0 0 / calc(100% / var(--intervals)) 100%}
+  background: linear-gradient(to right, #98abc8 1px, transparent 1px) 0 0 / calc(100% / 10) 100%}
 input[type=range] {appearance: none; position: relative; display: block; width: 100%; min-width: 0;
   height: 44px; background: transparent; margin: 0; padding: 0; cursor: pointer; border-radius: 6px}
 input[type=range]::-webkit-slider-thumb {
@@ -126,32 +111,20 @@ input[type=number] {appearance: textfield; font-size: 1rem; height: 44px; width:
 input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button {appearance: none; margin: 0}
 input[type=number]:valid {color: #254aba; background: #f2f5ff; border-color: #9eb4fb}
 input[type=number]:invalid:not(:placeholder-shown) {border-color: var(--danger); color: var(--danger)}
-.ends, .scale-note {display: flex; justify-content: space-between; gap: 10px}
-.ends {position: relative; font-variant-numeric: tabular-nums; margin-top: 2px}
-.ends span:last-child, .scale-note span:last-child {text-align: right}
-.ends .tick {position: absolute; left: 50%; transform: translateX(-50%)}
-.ends .tick:first-of-type {left: calc(25% + 5.5px)}
-.ends .tick:last-of-type {left: calc(75% - 5.5px)}
-.scale-note {padding-block: 5px 10px}
-.choice {border-radius: 8px; border: 1px solid #c7d1e3; background: white}
+.scale-note {display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px}
+.scale-note span:last-child {text-align: right}
+.options {display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 10px; margin-top: 12px}
+.choice {border-radius: 8px; border: 1px solid #c7d1e3; background: white;
+  padding: 13px; display: flex; align-items: center; gap: 11px; line-height: 1.35}
 .choice:hover {border-color: #607fdb; background: #f1f5ff}
-.rating-row {display: grid; grid-template-columns: minmax(114px, 1fr) repeat(2, minmax(0, 2.25fr)); gap: 22px;
-  padding: 10px 0; align-items: center; font-weight: 600}
-.rating-row.single {grid-template-columns: 1fr 2.6fr}
-.object-label {display: none}
-.columns {text-align: center; color: var(--muted); font-size: .93rem; padding-bottom: 0}
-.options {display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px}
-.choice {padding: 13px; display: flex; align-items: center; gap: 11px; line-height: 1.35}
 .choice input {accent-color: var(--blue); width: 19px; height: 19px; flex-shrink: 0; margin: 0}
 .choice:has(:checked) {border-color: var(--blue); background: var(--pale); color: #1d3997}
-.follow-up {margin-top: 20px}
-.optional {font-size: .875rem; font-weight: 400; color: var(--muted); margin-left: 7px; letter-spacing: 0}
+.measurements {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px}
+.measurements input {display: block; width: 100%; margin-top: 6px; text-align: left; padding-inline: 12px}
 .error {color: var(--danger); font-weight: 600; margin-top: 8px}
 .question .error:not([hidden]) {margin-block: 5px}
 [aria-invalid=true] {border-color: var(--danger) !important}
-.summary {padding: 24px 0}
-.edit {float: right; color: var(--blue); padding: 0 4px}
-.summary dl {display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px 20px; margin-top: 16px}
+#review dl {display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; padding-block: 24px}
 dt {color: var(--muted)}
 dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
 .actions {border-top: 1px solid var(--line); padding: 22px var(--gutter); flex-wrap: wrap}
@@ -160,22 +133,30 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
 .primary {color: white; background: var(--blue); border-color: var(--blue)}
 .primary:hover {background: #2744b4}
 .button:disabled {cursor: default; background: #e6ecf5; color: #485d7f; border-color: transparent}
-#next, .exports {margin-left: auto}
-.exports {flex-wrap: wrap}
+#next, #save {margin-left: auto}
 .save-info {width: 100%; margin-bottom: 6px; color: var(--muted)}
 #destination {display: block; color: var(--ink); font-weight: 600; overflow-wrap: anywhere}
 #notice {width: 100%; color: #145d50; overflow-wrap: anywhere}
 #notice.error {color: var(--danger)}
 #notice:empty {display: none}
+dialog {color: var(--ink); width: min(360px, 92%); padding: 24px; border: 0; border-radius: 16px}
+dialog::backdrop {background: #19264266}
+dialog h2 {color: var(--danger); margin-bottom: 22px}
+dialog form {display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px}
+#confirm-overwrite {color: white; background: var(--danger); border-color: var(--danger)}
+#confirm-overwrite:hover {background: #8e251e}
+@media(min-width: 851px) and (max-height: 960px) {
+  header .wrap {min-height: 60px}
+  form.wrap {margin-block: 18px}
+  .intro, .actions {padding-block: 14px}
+  .question {padding-block: 13px}
+  h1 {margin-block: 5px}
+  .prompt {margin-bottom: 8px}
+}
 @media(max-width: 1080px) {
   form.wrap {grid-template-columns: 207px minmax(0, 1fr); gap: 24px}
-  .rating-row:not(.single) {gap: 12px}
 }
 @media(max-width: 965px) {
-  .brand small, .columns {display: none}
-  .rating-row:not(.single, .columns) {display: block; border-top: 1px solid var(--line)}
-  .object-label {display: block; font-weight: 500; font-size: .92rem; color: var(--muted)}
-  .matrix fieldset {display: grid; grid-template-columns: 66px 1fr; align-items: center; margin-block: 9px}
   .intro-text {width: 74%}
   #art {width: 24%}
 }
@@ -184,20 +165,17 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
   aside {position: static; margin-bottom: 18px; padding: 0; display: grid;
     grid-template-columns: minmax(176px, 1.2fr) 1fr; gap: 14px 24px; align-items: start}
   .progress-wrap {border: none; margin: 0; padding: 0}
-  nav {grid-column: 1 / -1; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr)}
-  nav button {flex-direction: column; text-align: center; gap: 5px; padding: 8px 1px; font-size: .875rem}
   .privacy {display: none}
   .start-over {position: absolute; right: 4%; bottom: -53px}
-  form {position: relative}
+  form.wrap {position: relative}
   .id-hint {display: none}
-  .rating-row.single {grid-template-columns: 110px 1fr}
 }
 @media(max-width: 650px) {
   :root {--gutter: 19px}
   header .wrap {min-height: 62px}
   .brand {font-size: 1rem; gap: 7px}
   .logo {width: 32px}
-  .meta span:first-child, #art, nav span, .ends .tick {display: none}
+  #art {display: none}
   .meta {font-size: .86rem}
   .wrap {width: 94%}
   aside {gap: 10px 14px; margin-bottom: 11px; padding-inline: 4px}
@@ -206,16 +184,14 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
   .intro-text {width: 100%}
   .intro {padding-block: 21px}
   .question {padding-block: 21px}
-  .rating {gap: 9px}
+  .rating {grid-template-columns: minmax(0, 1fr) auto; gap: 4px 9px}
+  .rating label {grid-column: 1 / -1}
   .score span {display: none}
   h2 {font-size: 1.09rem}
   .qno {margin-right: 6px; font-size: .84rem}
   .options {grid-template-columns: 1fr}
-  .rating-row.single, .matrix fieldset {display: block}
-  .rating-row:not(.columns) .rating {margin-top: 6px}
-  .matrix fieldset + fieldset {margin-top: 13px}
-  .exports, .exports button {width: 100%}
-  .summary dl {grid-template-columns: 1fr; gap: 1px}
+  #save {width: 100%}
+  #review dl {grid-template-columns: 1fr; gap: 1px}
   dt {margin-top: 8px}
   .button {padding: 10px 15px}
 }
@@ -239,10 +215,8 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
         <path d="M10 35q4-6 4-15a6 6 0 0 1 12 0q0 10-5 18M15 38q5-8 5-18"/>
       </svg>
       Finger Manipulation Study
-      <small>Post-session questionnaire</small>
     </div>
     <div class="meta">
-      <span><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/></svg>5–8 min</span>
       <span title="This form does not upload any answers."><svg width="17" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v4"/></svg>Local only</span>
     </div>
   </div>
@@ -273,7 +247,6 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
       <div class="progress-label"><label for="progress">Required questions</label><span id="count"></span></div>
       <progress id="progress" value="0"></progress>
     </div>
-    <nav aria-label="Questionnaire sections"></nav>
     <p class="privacy">Answers stay in this tab until you save them on this device.</p>
     <button type="button" class="start-over" id="start-over">
       <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" fill="none" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>
@@ -284,214 +257,88 @@ dd {white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0}
     <div class="intro">
       <img id="art" src="../images/roll_pitch_yaw.png" alt="Roll, pitch and yaw axes on the study object">
       <div class="intro-text">
-        <p id="kicker"></p>
-        <h1 tabindex="-1"></h1>
-        <p id="intro"></p>
+        <p id="kicker">Pre-study questionnaire</p>
+        <h1 tabindex="-1">Participant details</h1>
+        <p id="intro">Select your participant number and answer all three questions.</p>
       </div>
     </div>
-    <section class="page" id="workload" aria-label="Task workload"></section>
-    <section class="page" id="familiarity" aria-label="Field familiarity" hidden></section>
-    <section class="page" id="objects" aria-label="Object control" hidden></section>
-    <section class="page" id="hand" aria-label="Hand and grip" hidden></section>
-    <section class="page" id="experience" aria-label="Feedback" hidden></section>
+    <section class="page" id="questions" aria-label="Participant details">
+      <div class="question" id="sex">
+        <h2 id="sex-label"><span class="qno">Q1</span>Biological sex</h2>
+        <p class="error" id="sex-error" hidden></p>
+        <div class="options" role="radiogroup" aria-labelledby="sex-label">
+          <label class="choice"><input type="radio" name="biological_sex" value="Male" required>Male</label>
+          <label class="choice"><input type="radio" name="biological_sex" value="Female" required>Female</label>
+          <label class="choice"><input type="radio" name="biological_sex" value="Prefer not to answer" required>Prefer not to answer</label>
+        </div>
+      </div>
+      <div class="question" id="familiarity">
+        <h2><span class="qno">Q2</span>Field familiarity</h2>
+        <p class="prompt" id="rating-help">Rate your familiarity with each field in whole numbers. Haptics involves touch or force feedback.</p>
+        <p class="error" id="rating-error" hidden></p>
+        <div class="scale-note" id="scale"><span>0 = Not at all familiar</span><span>10 = Extremely familiar</span></div>
+      </div>
+      <div class="question" id="hand">
+        <h2><span class="qno">Q3</span>Hand size</h2>
+        <p class="prompt">Enter the measurements of the hand you will use for the study.</p>
+        <p class="error" id="hand-error" hidden></p>
+        <div class="measurements">
+          <label>Length (mm)
+            <input type="number" id="hand_length_mm" name="hand_length_mm" inputmode="decimal" min="0" step="any" required placeholder="–">
+          </label>
+          <label>Width (mm)
+            <input type="number" id="hand_width_mm" name="hand_width_mm" inputmode="decimal" min="0" step="any" required placeholder="–">
+          </label>
+        </div>
+      </div>
+    </section>
     <section class="page" id="review" aria-label="Review answers" hidden></section>
     <div class="actions">
       <div class="save-info" hidden>
         <span id="destination"></span>
         <p id="save-help"></p>
       </div>
-      <button class="button" type="button" id="back" hidden>Back</button>
-      <button class="button primary" type="button" id="next">Continue</button>
-      <div class="exports" hidden>
-        <button type="button" class="button primary" id="save">Save questionnaire</button>
-        <button type="button" class="button" id="csv">Download CSV</button>
-        <button type="button" class="button" id="json">Download JSON</button>
-      </div>
+      <button class="button" type="button" id="back" hidden>Edit answers</button>
+      <button class="button primary" type="button" id="next">Review answers</button>
+      <button type="button" class="button primary" id="save" hidden>Save questionnaire</button>
       <p id="notice" role="status"></p>
     </div>
   </main>
 </form>
+<dialog id="overwrite-dialog" aria-labelledby="overwrite-title">
+  <h2 id="overwrite-title">Overwrite data for <span id="overwrite-user"></span>?</h2>
+  <form method="dialog">
+    <button class="button" id="cancel-overwrite" value="cancel" autofocus>Cancel</button>
+    <button class="button" id="confirm-overwrite" value="overwrite">Overwrite</button>
+  </form>
+</dialog>
 <script>
 "use strict";
 const $ = selector => document.querySelector(selector);
 const form = $("#survey");
 const participant = $("#user_id");
-const pages = [...document.querySelectorAll(".page")];
-// Tick spacing controls the visual guides independently of the input step.
-const workloadScale = {min: 0, max: 100, step: 1, tickSpacing: 5};
-const studyScale = {min: 0, max: 10, step: 1, tickSpacing: 1};
-const instructions = scale => `Drag the slider or type a whole number from ${scale.min} to ${scale.max}.`;
-const sections = [
-  ["Workload", "Task workload", "Adapted NASA-TLX",
-   "Think about all four movements with both objects. " + instructions(workloadScale)],
-  ["Familiarity", "Field familiarity", "Your background",
-   "Rate your familiarity with each field separately. " + instructions(studyScale)],
-  ["Object control", "Object control", "Movement and size",
-   "Rate each movement with each object size. " + instructions(studyScale)],
-  ["Hand and grip", "Hand and grip", "Physical experience",
-   "Think about the hand you used during the study and how it felt by the end of the session."],
-  ["Feedback", "Your experience", "Strategy and equipment",
-   "Tell us about your grip, the sensors and anything else you noticed. Please leave out names and contact details."],
-  ["Review", "Review your answers", "Post-session questionnaire",
-   "Check your answers and participant ID. Ask the researcher to save the questionnaire at the bottom of this page."]
-];
-const tlx = [
-  ["mental_demand", "Mental demand", "How mentally demanding were the manipulation tasks?"],
-  ["physical_demand", "Physical demand", "How physically demanding were the manipulation tasks for your hand and fingers?"],
-  ["temporal_demand", "Time pressure", "How rushed or hurried did you feel during the tasks?"],
-  ["performance", "Performance", "How successful were you in performing the movements as instructed?"],
-  ["effort", "Effort", "How hard did you have to work to achieve your level of performance?"],
-  ["frustration", "Frustration", "How frustrated, discouraged, irritated or stressed did you feel during the tasks?"]
-];
-const movements = {roll: "Roll", pitch: "Pitch", yaw: "Yaw", gait: "Finger gaiting"};
-const sizes = {"50mm": "50 mm", "80mm": "80 mm"};
-const preference = {"50mm": "50 mm object", "80mm": "80 mm object",
-                    same: "Both were equally easy or difficult", unsure: "Unsure"};
-const limits = {
-  flexibility: "Finger flexibility or joint movement", size: "Object size",
-  slipping: "Object slipping", coordination: "Difficulty coordinating my fingers",
-  fatigue: "Hand or finger fatigue", equipment: "Sensors or cables",
-  none: "No noticeable limitations", other: "Other"
-};
-const fieldLabels = new Map();
-const htmlList = (items, render) => Object.entries(items).map(([key, name]) => render(key, name)).join("");
-
-// These templates use only fixed study labels. Participant text goes into textContent.
-function question(number, title, prompt, controls, optional = false) {
-  return `<div class="question" id="q${number}" ${optional ? "data-optional" : ""}>
-    <h2><span class="qno">Q${number}</span>${title}${optional ? '<span class="optional">Optional</span>' : ""}</h2>
-    <p class="prompt" id="prompt${number}">${prompt}</p>
-    <p class="error" id="error${number}" hidden></p>${controls}
-  </div>`;
-}
-
-function rating(name, label, number, full = false, object = "") {
-  fieldLabels.set(name, label);
-  const [low, high] = name === "performance" ? ["Perfect", "Failure"] : ["Very low", "Very high"];
-  const {min, max, step, tickSpacing} = full ? workloadScale : studyScale;
-  const bounds = `min="${min}" max="${max}" step="${step}"`;
-  const description = `prompt${number} scale${number}`;
-  return `<fieldset>
-    <legend class="sr-only">${label}</legend>
-    ${object ? `<span class="object-label" aria-hidden="true">${object}</span>` : ""}
-    <div class="rating">
-      <div class="track" style="--intervals:${(max - min) / tickSpacing}">
-        <input type="range" id="${name}_range" ${bounds} value="${min}" aria-label="${label}"
-               aria-describedby="${description}" aria-valuetext="Unanswered">
-        ${full ? `<div class="ends" id="scale${number}"><span>0 · ${low}</span><div class="tick">25</div><div class="tick">50</div><div class="tick">75</div><span>${high} · 100</span></div>` : ""}
-      </div>
-      <div class="score">
-        <input type="number" id="${name}" name="${name}" ${bounds} required inputmode="numeric"
-               placeholder="–" aria-label="${label} score" aria-describedby="${description}">
-        <span aria-hidden="true">/ ${max}</span>
-      </div>
-    </div>
-  </fieldset>`;
-}
-
-function scale(number, low, high) {
-  return `<div class="scale-note" id="scale${number}"><span>${studyScale.min} = ${low}</span><span>${studyScale.max} = ${high}</span></div>`;
-}
-
-function choices(name, label, options, number, multiple = false) {
-  fieldLabels.set(name, label);
-  return `<fieldset aria-describedby="prompt${number}"><legend class="sr-only">${label}</legend>
-    <div class="options">${htmlList(options, (key, text) =>
-      `<label class="choice"><input type="${multiple ? "checkbox" : "radio"}" name="${name}" value="${key}"
-        ${multiple ? "" : "required"}>${text}</label>`)}</div></fieldset>`;
-}
-
-function comments(name, label, number) {
-  fieldLabels.set(name, label);
-  return `<textarea id="${name}" name="${name}" rows="3" aria-labelledby="prompt${number}" spellcheck="false"></textarea>`;
-}
-
-function row(text, control) {
-  return `<div class="rating-row single"><span>${text}</span>${control}</div>`;
-}
-
-$("#workload").innerHTML = tlx.map(([key, label, prompt], i) =>
-  question(i + 1, label, prompt, rating(key, label, i + 1, true))).join("");
-
-$("#familiarity").innerHTML =
-  question(7, "Robotics", "How familiar are you with the field of robotics?",
-    scale(7, "Not at all familiar", "Extremely familiar") +
-    rating("robotics_familiarity", "Familiarity with robotics", 7)) +
-  question(8, "Haptics", "How familiar are you with the field of haptics? Haptics includes technologies that let you feel touch or force feedback.",
-    scale(8, "Not at all familiar", "Extremely familiar") +
-    rating("haptics_familiarity", "Familiarity with haptics", 8));
-
-$("#objects").innerHTML =
-  question(9, "Movement difficulty", "How difficult was each movement with each object?",
-    scale(9, "Very easy", "Very difficult") +
-    '<div class="matrix"><div class="rating-row columns" aria-hidden="true"><span></span><span>50 mm</span><span>80 mm</span></div>' +
-    htmlList(movements, (task, label) => `<div class="rating-row"><span>${label}</span>` +
-      htmlList(sizes, (size, text) => rating(`difficulty_${task}_${size}`, `${label} difficulty, ${text}`, 9, false, text)) +
-      "</div>") + "</div>") +
-  question(10, "Object size", "Which object was easier to manipulate overall?",
-    choices("easier_object", "Easier object", preference, 10) +
-    '<label class="follow-up" for="size_reason">Please explain your choice.<span class="optional">Optional</span></label>' +
-    '<textarea id="size_reason" name="size_reason" rows="2" spellcheck="false"></textarea>');
-fieldLabels.set("size_reason", "Reason for your choice");
-
-$("#hand").innerHTML =
-  question(11, "Finger fatigue", "How fatigued did each finger feel by the end of the session?",
-    scale(11, "Not fatigued at all", "Extremely fatigued") +
-    htmlList({thumb: "Thumb", index: "Index finger", middle: "Middle finger"},
-      (finger, label) => row(label, rating("fatigue_" + finger, label + " fatigue", 11)))) +
-  question(12, "Grip stability", "How difficult was it to keep a stable grip without the object slipping?",
-    scale(12, "Very easy", "Very difficult") +
-    htmlList(sizes, (size, label) => row(label, rating("stability_" + size, "Grip difficulty, " + label, 12)))) +
-  question(13, "Range of motion",
-    "What, if anything, limited how far you could comfortably turn the object during roll, pitch or yaw? Select all that apply.",
-    choices("limitations", "Limits on movement", limits, 13, true) +
-    `<div id="other" hidden><label class="follow-up" for="limitations_other">What else limited your movement?</label>
-      <input id="limitations_other" name="limitations_other" type="text" disabled required spellcheck="false"></div>`);
-fieldLabels.set("limitations_other", "Other limitation");
-
-$("#experience").innerHTML =
-  question(14, "Grip strategy", "Did you change how you used your fingers when you switched between object sizes? If so, how?",
-    comments("strategy", "Grip strategy", 14), true) +
-  question(15, "Equipment interference", "To what extent did the sensors or cables interfere with your natural finger movements?",
-    scale(15, "Not at all", "Extremely") + rating("interference", "Equipment interference", 15)) +
-  question(16, "Additional feedback", "Is there anything else you would like to share about the tasks, equipment, instructions or your experience?",
-    comments("feedback", "Additional feedback", 16), true);
-
-const steps = sections.map(([label], i) => {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.setAttribute("aria-label", label);
-  button.innerHTML = `<b aria-hidden="true">${i + 1}</b><span>${label}</span>`;
-  button.addEventListener("click", () => i === pages.length - 1 ? review() : show(i));
-  $("nav").append(button);
-  return button;
-});
-const required = [...form.querySelectorAll(".question:not([data-optional])")];
-const limitations = [...form.querySelectorAll('[name="limitations"]')];
-const otherText = $("#limitations_other");
-let current = 0;
-let finished = null;
+const questions = [...form.querySelectorAll(".question")];
+const fields = {robotics_familiarity: "Robotics", haptics_familiarity: "Haptics"};
+const filename = "user_information.csv";
+const directSave = location.hostname === "127.0.0.1" && document.documentElement.hasAttribute("data-direct-save");
+const canSave = directSave || (typeof window.showDirectoryPicker === "function" && !!navigator.locks);
 let unsaved = false;
 let studyRoot = null;
 
-function updateDestination() {
-  const available = typeof window.showDirectoryPicker === "function";
-  $("#save").hidden = !available;
-  $("#destination").textContent = participant.value
-    ? `User_Study_Data/${participant.value}/Questionnaire/` : "";
-  $("#save-help").textContent = !available
-    ? "Open this file in desktop Chrome to save both files together, or download each file separately."
-    : studyRoot ? "Save both CSV and JSON in the selected study folder."
-    : "Choose Save questionnaire, then select the project's User_Study_Data folder and allow writing. Both CSV and JSON will be saved.";
-}
-
-function missing(question) {
-  const invalid = question.querySelector('input[type="number"]:invalid');
-  if (invalid) return invalid;
-  const options = question.querySelector(".options");
-  if (options && !options.querySelector(":checked")) return options.querySelector("input");
-  if (question.contains(otherText) && !otherText.disabled && !otherText.value.trim()) return otherText;
-  return null;
+for (const [name, field] of Object.entries(fields)) {
+  $("#familiarity").insertAdjacentHTML("beforeend", `
+    <div class="rating">
+      <label for="${name}_range">${field}</label>
+      <div class="track">
+        <input type="range" id="${name}_range" min="0" max="10" step="1" value="0"
+               aria-describedby="rating-help scale" aria-valuetext="Unanswered">
+      </div>
+      <div class="score">
+        <input type="number" id="${name}" name="${name}" min="0" max="10" step="1" required
+               inputmode="numeric" placeholder="–" aria-label="${field} familiarity score" aria-describedby="rating-help scale">
+        <span aria-hidden="true">/ 10</span>
+      </div>
+    </div>`);
 }
 
 // A range always has a value. Only the paired number field counts as a response.
@@ -521,38 +368,29 @@ form.addEventListener("keyup", event => {
   if (["ArrowLeft", "ArrowDown", "Home", "PageDown"].includes(event.key)) selectMinimum(event);
 });
 
-function update() {
-  const done = required.filter(q => !missing(q));
-  $("#count").textContent = done.length + " of " + required.length;
-  $("#progress").max = required.length;
-  $("#progress").value = done.length;
-  for (let i = 0; i < pages.length - 1; i++) {
-    const complete = required.filter(q => pages[i].contains(q)).every(q => done.includes(q));
-    steps[i].classList.toggle("done", complete);
-    steps[i].querySelector("b").textContent = complete && current !== i ? "✓" : i + 1;
-  }
+function updateProgress() {
+  const count = questions.filter(q => !q.querySelector("input:invalid")).length;
+  $("#count").textContent = count + " of " + questions.length;
+  $("#progress").max = questions.length;
+  $("#progress").value = count;
 }
 
-function show(index, focusHeading = true) {
-  current = index;
-  pages.forEach((page, i) => {
-    page.hidden = i !== index;
-    if (i === index) steps[i].setAttribute("aria-current", "step");
-    else steps[i].removeAttribute("aria-current");
-  });
-  const [, title, kicker, description] = sections[index];
-  $("#kicker").textContent = kicker;
-  $("h1").textContent = title;
-  $("#intro").textContent = description;
-  $("#back").hidden = index === 0;
-  $("#next").hidden = index === pages.length - 1;
-  $("#next").textContent = index === pages.length - 2 ? "Review answers" : "Continue";
-  $(".exports").hidden = !$("#next").hidden;
-  $(".save-info").hidden = !$("#next").hidden;
-  if ($("#next").hidden) updateDestination();
-  update();
+const browserHelp = "Run python3 -m utils.gui.questionnaire from the project folder to open the questionnaire with direct saving.";
+if (!canSave) $("#intro").textContent = browserHelp;
+const instructions = $("#intro").textContent;
+function showReview(reviewing) {
+  $("#questions").hidden = reviewing;
+  $("#review").hidden = !reviewing;
+  $("h1").textContent = reviewing ? "Review your answers" : "Participant details";
+  $("#intro").textContent = reviewing
+    ? "Check your participant number and answers with the researcher before saving." : instructions;
+  $("#back").hidden = !reviewing;
+  $("#next").hidden = reviewing;
+  $("#save").hidden = !reviewing || !canSave;
+  $(".save-info").hidden = !reviewing;
+  $("#notice").textContent = "";
   window.scrollTo(0, 0);
-  if (focusHeading) $("h1").focus({preventScroll: true});
+  $("h1").focus({preventScroll: true});
 }
 
 function clearError(container) {
@@ -573,25 +411,16 @@ function flag(input, error, message) {
   return false;
 }
 
-function validateParticipant() {
-  if (participant.value) return true;
-  return flag(participant, $("#id-error"), "Select a participant number before reviewing your answers.");
-}
-
-function validateForReview() {
-  return validateParticipant() && validateQuestions(required);
-}
-
-function validateQuestions(questions) {
+function validate() {
+  if (!participant.value) {
+    return flag(participant, $("#id-error"), "Select a participant number before reviewing your answers.");
+  }
   for (const q of questions) {
-    const input = missing(q);
+    const input = q.querySelector("input:invalid");
     if (!input) continue;
-    const page = pages.indexOf(q.closest(".page"));
-    if (current !== page) show(page);
-    const message = input === otherText ? "Describe the other limitation or uncheck Other." :
-      input.type === "checkbox" ? "Select at least one option." :
-      input.name === "easier_object" ? "Select one option." :
-      `Enter a whole number from ${input.min} to ${input.max} for ${fieldLabels.get(input.name).toLowerCase()}.`;
+    const message = input.type === "radio" ? "Select one option." :
+      fields[input.name] ? `Enter a whole number from 0 to 10 for ${fields[input.name]}.` :
+      "Enter a value greater than zero for " + input.labels[0].textContent.trim() + ".";
     return flag(input, q.querySelector(".error"), message);
   }
   return true;
@@ -600,196 +429,206 @@ function validateQuestions(questions) {
 form.addEventListener("input", event => {
   const input = event.target;
   unsaved = true;
-  finished = null;
   $("#save").disabled = false;
   $("#notice").textContent = "";
   if (input === participant) {
     clearError(participant.parentElement);
-    updateDestination();
-    if (current === pages.length - 1 && !validateParticipant()) show(current - 1, false);
+    if (!$("#review").hidden) {
+      if (participant.value) review();
+      else showReview(false);
+    }
     return;
   }
-  if (input.type === "range" || input.type === "number") syncRating(input);
-  if (input.name === "limitations") {
-    if (input.checked) {
-      for (const box of limitations) {
-        if (box !== input && (input.value === "none" || box.value === "none")) box.checked = false;
-      }
-    }
-    otherText.disabled = !limitations.some(box => box.value === "other" && box.checked);
-    $("#other").hidden = otherText.disabled;
+  if (input.closest(".rating")) syncRating(input);
+  if (input.closest(".measurements")) {
+    input.setCustomValidity(input.valueAsNumber <= 0 ? "Enter a positive measurement." : "");
   }
   clearError(input.closest(".question"));
-  update();
+  updateProgress();
 });
 
 function record() {
-  const data = new FormData(form);
-  const answer = {user_id: participant.value, finished_utc: finished,
-                  questionnaire_version: "post_session_v4",
-                  workload_rating_step: workloadScale.step,
-                  study_rating_min: studyScale.min, study_rating_max: studyScale.max};
-  for (const key of fieldLabels.keys()) {
-    const value = data.get(key);
-    if (key === "limitations") answer[key] = data.getAll(key);
-    else if (form.elements.namedItem(key).type === "number") answer[key] = Number(value);
-    else answer[key] = value ?? "";
-  }
-  // The performance scale already runs from perfect (0) to failure (100).
-  answer.raw_tlx_mean = tlx.reduce((sum, [name]) => sum + answer[name], 0) / tlx.length;
-  return answer;
+  return {
+    number: participant.selectedOptions[0].label,
+    sex: form.elements.biological_sex.value,
+    robotics: $("#robotics_familiarity").valueAsNumber,
+    haptics: $("#haptics_familiarity").valueAsNumber,
+    length: $("#hand_length_mm").valueAsNumber,
+    width: $("#hand_width_mm").valueAsNumber
+  };
 }
 
 function review() {
-  if (!validateForReview()) return;
+  if (!validate()) return;
   const answers = record();
-  const content = $("#review");
-  content.replaceChildren();
-  pages.slice(0, -1).forEach((page, i) => {
-    const section = document.createElement("div");
-    section.className = "summary";
-    section.innerHTML = `<button type="button" class="edit" aria-label="Edit ${sections[i][0]}">Edit</button>
-      <h2>${sections[i][1]}</h2><dl></dl>`;
-    section.querySelector("button").addEventListener("click", () => show(i));
-    for (const [name, label] of fieldLabels) {
-      if (!page.querySelector(`[name="${name}"]`) || (name === "limitations_other" && otherText.disabled)) continue;
-      const value = answers[name];
-      let display = value;
-      if (name === "easier_object") display = preference[value];
-      else if (name === "limitations") display = value.map(key => limits[key]).join(", ");
-      else if (name === "performance") display = value + " / 100 (0 = perfect, 100 = failure)";
-      else if (typeof value === "number") display = value + " / " + form.elements.namedItem(name).max;
-      const dt = document.createElement("dt");
-      const dd = document.createElement("dd");
-      dt.textContent = label;
-      dd.textContent = String(display).trim() || "Skipped";
-      section.querySelector("dl").append(dt, dd);
-    }
-    content.append(section);
+  const list = document.createElement("dl");
+  for (const [label, value] of [
+    ["User number", answers.number],
+    ["Biological sex", answers.sex],
+    ["Robotics familiarity", answers.robotics + " / 10"],
+    ["Haptics familiarity", answers.haptics + " / 10"],
+    ["Hand length", answers.length + " mm"],
+    ["Hand width", answers.width + " mm"]
+  ]) {
+    const dt = document.createElement("dt");
+    const dd = document.createElement("dd");
+    dt.textContent = label;
+    dd.textContent = value;
+    list.append(dt, dd);
+  }
+  $("#review").replaceChildren(list);
+  $("#destination").textContent = "User_Study_Data/" + filename;
+  $("#save-help").textContent = !canSave ? browserHelp :
+    "Saving updates the row for " + participant.value + "." +
+    (directSave || studyRoot ? "" : " When prompted, select the User_Study_Data folder and allow write access.");
+  showReview(true);
+}
+
+const header = ["User Number", "Biological Sex", "Robotics Familiarity (0-10)",
+                "Haptics Familiarity (0-10)", "Hand Length (mm)", "Hand Width (mm)"];
+const legacyHeader = ["USER_Number", "Length (mm)", "Width (mm)"];
+
+class TableError extends Error {}
+
+function confirmOverwrite(number) {
+  const dialog = $("#overwrite-dialog");
+  $("#overwrite-user").textContent = "User" + number;
+  dialog.returnValue = "cancel";
+  return new Promise(resolve => {
+    dialog.onclose = () => resolve(dialog.returnValue === "overwrite");
+    dialog.showModal();
   });
-  show(pages.length - 1);
 }
 
-function csvCell(value) {
-  let text = Array.isArray(value) ? value.join("|") : String(value);
-  // Keep participant-entered formulas inert in spreadsheet applications.
-  if (typeof value === "string" && /^\s*[=+@-]/.test(text)) text = "'" + text;
-  return '"' + text.replaceAll('"', '""') + '"';
-}
-
-function responseFile(answers, format) {
-  const json = format === "json";
-  const contents = json ? JSON.stringify(answers, null, 2) + "\n" :
-    "\uFEFF" + Object.keys(answers).join(",") + "\r\n" + Object.values(answers).map(csvCell).join(",") + "\r\n";
-  return new Blob([contents], {type: json ? "application/json" : "text/csv;charset=utf-8"});
-}
-
-async function writePair(directory, answers) {
-  // Reserve the same suffix for both formats, including after a partial prior save.
-  const existing = new Set();
-  for await (const name of directory.keys()) existing.add(name);
-  let names;
-  for (let n = 1; ; n++) {
-    const suffix = n === 1 ? "" : "_" + String(n).padStart(2, "0");
-    names = ["csv", "json"].map(ext => `questionnaire${suffix}.${ext}`);
-    if (names.every(name => !existing.has(name))) break;
-  }
-  const created = [];
-  try {
-    for (const name of names) {
-      const handle = await directory.getFileHandle(name, {create: true});
-      if ((await handle.getFile()).size) throw new Error("File already exists.");
-      created.push(name);
-      const stream = await handle.createWritable();
-      await responseFile(answers, name.split(".").pop()).stream().pipeTo(stream);
+async function saveToProject(answers) {
+  let version = null;
+  while (true) {
+    const response = await fetch("/save", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({answers, version}), redirect: "error"
+    });
+    if (response.status === 204) return true;
+    const result = await response.json();
+    if (response.status !== 409 || !result.version) {
+      throw new TableError(result.error || "The questionnaire could not be saved.");
     }
-  } catch (error) {
-    // Leave previous submissions intact if either write fails.
-    await Promise.allSettled(created.map(name => directory.removeEntry(name)));
-    throw error;
+    if (!await confirmOverwrite(answers.number)) return false;
+    version = result.version;
   }
-  return names;
+}
+
+// Keep standalone HTML usable when the researcher opens it without the launcher.
+function updatedTable(text, answers) {
+  const newline = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = text ? text.split(/\r?\n/) : [
+    header.join(","),
+    ...Array.from(participant.options).filter(o => o.value).map(o => o.label + ",".repeat(header.length - 1))
+  ];
+  // Both schemas contain only numbers and fixed labels without commas or newlines.
+  const unquote = cell => cell.trim().replace(/^"(.*)"$/, "$1");
+  const columns = lines[0].split(",").map(unquote);
+  const legacy = columns.join(",") === legacyHeader.join(",");
+  if (!legacy && columns.join(",") !== header.join(",")) {
+    throw new TableError("Check the column names in " + filename + ". The file was left unchanged.");
+  }
+  if (legacy) lines[0] = (text.startsWith("\uFEFF") ? "\uFEFF" : "") + header.join(",");
+
+  const seen = new Set();
+  let target = -1;
+  let occupied = false;
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const cells = lines[i].split(",");
+    const id = unquote(cells[0]);
+    if (cells.length > columns.length || !/^\d+$/.test(id) || seen.has(Number(id))) {
+      throw new TableError("Check the column count and user number on line " + (i + 1) +
+                           " of " + filename + ". Each user number must be unique.");
+    }
+    seen.add(Number(id));
+    if (Number(id) === Number(answers.number)) {
+      target = i;
+      occupied = cells.slice(1).some(cell => unquote(cell).trim() !== "");
+    }
+    if (legacy) lines[i] = [cells[0], "", "", "", cells[1], cells[2]].join(",");
+  }
+
+  const row = [answers.number, answers.sex, answers.robotics, answers.haptics, answers.length, answers.width].join(",");
+  if (target >= 0) lines[target] = row;
+  else if (lines.at(-1) === "") lines.splice(-1, 0, row);
+  else lines.push(row);
+  return {csv: lines.join(newline), occupied};
+}
+
+async function saveToSelectedFolder(answers) {
+  if (!studyRoot) {
+    const selected = await window.showDirectoryPicker({id: "finger-study-data", mode: "readwrite"});
+    if (selected.name !== "User_Study_Data") {
+      throw new TableError("Nothing was saved. Select the User_Study_Data folder inside the project.");
+    }
+    studyRoot = selected;
+  }
+  // All participants share one file. Lock the read and write across tabs.
+  return navigator.locks.request(filename, async () => {
+    const handle = await studyRoot.getFileHandle(filename, {create: true});
+    const decoder = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true});
+    const read = async () => decoder.decode(await (await handle.getFile()).arrayBuffer());
+    const original = await read();
+    const {csv, occupied} = updatedTable(original, answers);
+    if (occupied) {
+      if (!await confirmOverwrite(answers.number)) return false;
+      if (await read() !== original) throw new TableError("The CSV changed during review. Please save again.");
+    }
+    await new Blob([csv]).stream().pipeTo(await handle.createWritable());
+    return true;
+  });
 }
 
 async function saveQuestionnaire() {
-  if (!validateForReview()) return;
+  if (!validate()) return;
   const button = $("#save");
   const notice = $("#notice");
+  const answers = record();
   button.disabled = true;
   form.inert = true;
   unsaved = true;
   notice.classList.remove("error");
-  notice.textContent = "Saving both files…";
+  notice.textContent = "Saving…";
   try {
-    if (!studyRoot) {
-      const selected = await window.showDirectoryPicker({id: "finger-study-data", mode: "readwrite"});
-      if (selected.name !== "User_Study_Data") {
-        notice.classList.add("error");
-        notice.textContent = "Nothing was saved. Select the User_Study_Data folder inside the project.";
-        return;
-      }
-      studyRoot = selected;
+    const saved = directSave ? await saveToProject(answers) : await saveToSelectedFolder(answers);
+    if (!saved) {
+      notice.textContent = "Save cancelled. The existing row was left unchanged.";
+      return;
     }
-    finished ??= new Date().toISOString();
-    const answers = record();
-    const folder = answers.user_id;
-    const person = await studyRoot.getDirectoryHandle(folder, {create: true});
-    const directory = await person.getDirectoryHandle("Questionnaire", {create: true});
-    // Serialize filename selection and writes across tabs on this computer.
-    const names = await navigator.locks.request("questionnaire-" + folder, () => writePair(directory, answers));
-    notice.textContent = `Saved ${names.join(" and ")} in User_Study_Data/${folder}/Questionnaire/`;
+    notice.textContent = "Saved User" + answers.number + " in User_Study_Data/" + filename + ".";
+    $("#save-help").textContent = "Choose Start over for the next participant.";
     unsaved = false;
   } catch (error) {
     notice.classList.add("error");
-    notice.textContent = !studyRoot && error.name === "AbortError"
-      ? "Folder selection cancelled. Your answers are still in this tab."
-      : "Could not save both files. Check folder permissions and free space, then retry or download both copies.";
+    notice.textContent = error instanceof TableError ? error.message :
+      directSave ? "Could not reach the local questionnaire. Check that the launcher is running." :
+      !studyRoot && error.name === "AbortError" ? "Folder selection cancelled. Your answers are still in this tab." :
+      "Could not update " + filename + ". Close the CSV, check write access and try again.";
     studyRoot = null;
   } finally {
     form.inert = false;
     button.disabled = !unsaved;
-    updateDestination();
   }
 }
 
-function download(format) {
-  if (!validateForReview()) return;
-  finished ??= new Date().toISOString();
-  const answers = record();
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(responseFile(answers, format));
-  link.download = `${answers.user_id}_questionnaire_${finished.replace(/[-:.]/g, "")}.${format}`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-  $("#notice").classList.remove("error");
-  $("#notice").textContent = "Check your downloads for " + link.download + " before starting over.";
-  unsaved = false;
-}
-
-$("#back").onclick = () => show(current - 1);
-$("#next").onclick = () => {
-  if (current === pages.length - 2) review();
-  else if (validateQuestions(required.filter(q => pages[current].contains(q)))) show(current + 1);
-};
+$("#back").onclick = () => showReview(false);
+$("#next").onclick = review;
 $("#save").onclick = saveQuestionnaire;
-$("#csv").onclick = () => download("csv");
-$("#json").onclick = () => download("json");
 $("#start-over").onclick = () => {
-  if (!confirm("Clear the participant ID and all answers in this tab? Saved files will stay on this device.")) return;
+  if (!confirm("Clear the participant ID and answers in this tab? Saved data will stay on this device.")) return;
   form.reset();
-  form.querySelectorAll('input[type="number"]').forEach(syncRating);
-  otherText.disabled = true;
-  $("#other").hidden = true;
+  form.querySelectorAll('.rating input[type="number"]').forEach(syncRating);
+  form.querySelectorAll(".measurements input").forEach(input => input.setCustomValidity(""));
   $("#review").replaceChildren();
-  $("#notice").textContent = "";
-  $("#destination").textContent = "";
   $("#save").disabled = false;
-  for (const q of [participant.parentElement, ...required]) clearError(q);
-  finished = null;
+  for (const q of [participant.parentElement, ...questions]) clearError(q);
   unsaved = false;
-  show(0, false);
+  updateProgress();
+  showReview(false);
   participant.focus({preventScroll: true});
 };
 form.addEventListener("submit", event => event.preventDefault());
@@ -799,7 +638,7 @@ window.addEventListener("beforeunload", event => {
     event.returnValue = true;
   }
 });
-show(0, false);
+updateProgress();
 </script>
 </body>
 </html>

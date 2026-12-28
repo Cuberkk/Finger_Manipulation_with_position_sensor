@@ -47,23 +47,44 @@ advisor **Force bias** for the selected participant and trial.
 The GUI saves its own CSVs under `User_Study_Data/`. Standalone recorders,
 rotational-error nodes, the object-origin publisher, and RViz are optional.
 
-### Save the post-session questionnaire
+### Save the pre-study questionnaire
 
-1. Open [questionnaire.html](docs/user_study_docs/questionnaire.html) in
-   desktop Chrome. Enter the same participant ID used in the study GUI.
-2. On **Review**, check the ID and destination, then click **Save questionnaire**.
-   The first time in each tab, select the project's **User_Study_Data** folder
-   and allow write access. The page creates the participant and questionnaire
-   folders as needed.
-3. Wait for **Saved** and check both filenames before choosing **Start over**.
-   The tab reuses the selected folder for the next participant.
+After consent and before practice, run this command from the project root.
 
-For example, `user01`, `1` and `001` all save to
-`User_Study_Data/User01/Questionnaire/`. The first response creates
-`questionnaire.csv` and `questionnaire.json`. Saving a revised or additional
-response creates a new pair with a shared suffix such as `_02`. Git ignores
-these response files. If folder access is unavailable, **Download CSV** and
-**Download JSON** save separate copies to the browser's download location.
+```bash
+python3 -m utils.gui.questionnaire
+```
+
+The launcher opens the [questionnaire](docs/user_study_docs/questionnaire.html)
+in your browser and writes directly to `User_Study_Data/user_information.csv`.
+It uses only the Python standard library and listens on this computer only.
+Keep the terminal open. If the browser does not open, use the local URL printed
+in the terminal.
+
+1. Select the participant number used in the study GUI. For example, select
+   **01** for `User01`.
+2. Ask the participant to select their biological sex or **Prefer not to answer**
+   and rate their familiarity with robotics and haptics separately. Each rating
+   is a whole number from 0 (not at all familiar) to 10 (extremely familiar).
+3. Enter the length and width of the hand they will use, in millimeters.
+   Click **Review answers**, verify the number and measurements, then click
+   **Save questionnaire**.
+4. A row with only a user number saves immediately. If any answer is present,
+   including a zero rating, check the number before choosing **Overwrite**.
+   **Cancel** keeps the original row and leaves your entries available to edit.
+5. Wait for **Saved** before choosing **Start over**. Press **Ctrl+C** in the
+   terminal when you are done with the questionnaire.
+
+The questionnaire stores one row per participant in
+`User_Study_Data/user_information.csv`. The columns are **User Number**,
+**Biological Sex**, **Robotics Familiarity (0-10)**, **Haptics Familiarity (0-10)**,
+**Hand Length (mm)** and **Hand Width (mm)**. Saving creates the file if
+missing. If `user_information.csv` still uses the original three-column format,
+the first successful save moves the measurements to the new hand columns.
+
+Opening the HTML file directly in desktop Chrome also works. In that mode,
+select the project's **User_Study_Data** folder and allow write access on
+the first save in each tab.
 
 ### Demo GUI
 
@@ -210,7 +231,8 @@ data/
 ├── synced_data/              # Synchronized analysis data
 ├── segmented_data/           # Segmented analysis data
 └── analysis_results/         # PCA figures and other analysis outputs
-User_Study_Data/              # GUI recordings and post-session questionnaires
+User_Study_Data/              # GUI recordings and pre-study questionnaire data
+├── user_information.csv        # One questionnaire row per participant
 ├── User01/                   # Participant/object-size/task/trial folders
 └── demo/                     # Simulated GUI recordings (Git-ignored)
 data_process/                # Single-trial and multi-trial analysis notebooks
@@ -940,11 +962,9 @@ GUI recordings use a participant/object-size/task/trial structure. Practice and 
 
 ```text
 User_Study_Data/
+├── user_information.csv
 └── User01/
     ├── study_progress.json
-    ├── Questionnaire/
-    │   ├── questionnaire.csv
-    │   └── questionnaire.json
     ├── SessionMetadata/
     │   └── Session_20261104_170000_123456/
     │       └── session_metadata.json

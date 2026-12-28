@@ -19,8 +19,7 @@ trials and 80 formal trials. If every break runs in full, the current schedules
 include 99 minutes of rest alone. Check the planned session length
 against the consent materials.
 
-**Draft assumptions to review.** This script uses one combined familiarity
-rating for robotics and haptics. The finger gaiting demonstration assumes
+**Draft assumption to review.** The finger gaiting demonstration assumes
 participants reposition one fingertip at a time.
 
 ## 2. Welcome and consent
@@ -41,18 +40,28 @@ participants reposition one fingertip at a time.
 Review the study consent materials, including the expected time and compensation.
 Complete the participant and advisor signatures before collecting measurements.
 
-## 3. Hand measurements and equipment
+## 3. Pre-study questionnaire, hand measurements and equipment
+
+Run `python3 -m utils.gui.questionnaire` from the project root. Keep the
+terminal open and select the participant's assigned number in the browser.
+
+> Before we begin, please select your biological sex or choose “Prefer not to
+> answer.” Then rate how familiar you are with robotics and haptics separately.
+> Haptics refers to technology that lets you feel touch or force feedback.
+> For each field, zero means you're not at all familiar and ten means you're
+> extremely familiar.
 
 > I'd like to measure the length and width of the hand you'll use today. Please
 > place that hand flat here and relax your fingers.
 
-Record hand length and width with units under the participant ID.
+Enter hand length and width in millimeters. Choose **Review answers**, verify
+the participant number and select **Save questionnaire**. A blank row saves
+immediately. If an overwrite warning appears, verify the number again. Choose
+**Overwrite** only when replacing an existing response intentionally. Otherwise,
+choose **Cancel**. After the page confirms the save to `user_information.csv`,
+choose **Start over**.
 
-> On a scale of 1 to 5, how familiar are you with robotics and haptics? Haptics
-> refers to technology that lets you feel touch or force. One means you're
-> not at all familiar with the field, and five means you're very familiar.
-
-Record the rating. Set up the finger sensors and point to the three labeled
+Set up the finger sensors and point to the three labeled
 contact areas on the object. Use the [rotation diagram](docs/images/roll_pitch_yaw.png)
 if helpful.
 

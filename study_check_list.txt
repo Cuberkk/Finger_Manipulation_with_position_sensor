@@ -8,8 +8,9 @@
 
 Portion of Robotics/Haptics and Non-robotics/haptics Person to be fair
 
-Hand length and width
-Interview them for how familiar they are with Robotics and Haptics Field from 1 to 5
+After consent and before practice, run python3 -m utils.gui.questionnaire.
+Verify the user number, biological sex response, separate robotics and haptics familiarity ratings (0–10), hand length (mm) and hand width (mm).
+Save to User_Study_Data/user_information.csv. Confirm an overwrite only when correcting an existing response.
 Explicitly ask the user to perform their maximum range of motion for Roll, Pitch, Yaw for 50 mm/80 mm
 
 Raw force & torque data for each ati sensor
