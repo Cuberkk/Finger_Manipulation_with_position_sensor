@@ -14,6 +14,7 @@ TRACK = "#E5EEED"
 REST_TITLES = {
     "practice_trial_rest": "Rest after a practice trial",
     "formal_trial_rest": "Rest after a formal trial",
+    "formal_block_rest": "Rest after a trial block",
     "objects": "Rest between objects",
 }
 

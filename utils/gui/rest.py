@@ -13,7 +13,8 @@ import numpy as np
 from utils.gui.study_model import TrialSpec
 
 
-_KINDS = ("formal_trial_rest", "practice_trial_rest", "objects")
+_REQUIRED_KINDS = ("formal_trial_rest", "practice_trial_rest", "objects")
+_KINDS = _REQUIRED_KINDS + ("formal_block_rest",)
 _LEGACY_REST_NAMES = {"trials": "formal_trial_rest", "tasks": "practice_trial_rest"}
 _STUDY_SETTINGS = ("SENSOR4_FROM_OBJECT",)
 _OPTIONAL_SETTINGS = ("TF_WAIT_TOLERANCE_MS", "FORCE_LIMIT_N", "TORQUE_LIMIT_NMM",
@@ -23,7 +24,7 @@ _OPTIONAL_SETTINGS = ("TF_WAIT_TOLERANCE_MS", "FORCE_LIMIT_N", "TORQUE_LIMIT_NMM
                       "AXIAL_ERROR_THRESHOLD_DEG", "AXIAL_ERROR_MAX_EXCEEDANCE_RATIO",
                       "DEMO_SENSOR4_ONLY", "formal_target_cycles", "training_target_cycles",
                       "DISPLAY_INITIAL_ROTATION", "FINGER_FRAME_BIAS_BASE_FROM_FINGER",
-                      "OBJECT_FROM_SENSOR4")
+                      "OBJECT_FROM_SENSOR4", "formal_block_size")
 _SETTING_NAMES = _KINDS + _STUDY_SETTINGS + _OPTIONAL_SETTINGS
 DEFAULT_TF_WAIT_TOLERANCE_MS = 500.0
 DEFAULT_FORCE_LIMIT_N = 10.0
@@ -39,6 +40,7 @@ DEFAULT_HOLD_NEUTRAL_SEC = 5
 DEFAULT_AXIAL_ERROR_THRESHOLD_DEG = 30.0
 DEFAULT_AXIAL_ERROR_MAX_EXCEEDANCE_RATIO = 0.20
 DEFAULT_TARGET_CYCLES = 20
+DEFAULT_FORMAL_BLOCK_SIZE = 20
 DEFAULT_FINGER_FRAME_BIAS_BASE_FROM_FINGER = ((0., -1., 0.), (1., 0., 0.), (0., 0., 1.))
 
 
@@ -70,17 +72,25 @@ class RestTimes:
     formal_trial_rest_sec: int
     practice_trial_rest_sec: int
     objects_sec: int
+    formal_block_rest_sec: int | None = None
+    formal_block_size: int = DEFAULT_FORMAL_BLOCK_SIZE
 
     def __post_init__(self):
-        for kind in _KINDS:
+        for kind in _REQUIRED_KINDS:
             _whole_seconds(getattr(self, f"{kind}_sec"), kind)
+        if self.formal_block_rest_sec is not None:
+            _whole_seconds(self.formal_block_rest_sec, "formal_block_rest")
+        _positive_integer_setting(self.formal_block_size, "formal_block_size")
 
-    def between(self, previous: TrialSpec, next: TrialSpec) -> RestSpec:
-        """Use the completed trial's rest unless the next trial changes objects."""
+    def between(self, previous: TrialSpec, next: TrialSpec, *, formal_number: int = 0) -> RestSpec:
+        """Select one rest using the completed trial's 1-based formal position."""
         if previous.diameter_mm != next.diameter_mm:
             return RestSpec("objects", self.objects_sec)
         if previous.practice:
             return RestSpec("practice_trial_rest", self.practice_trial_rest_sec)
+        if (self.formal_block_rest_sec is not None and formal_number > 0
+                and formal_number % self.formal_block_size == 0):
+            return RestSpec("formal_block_rest", self.formal_block_rest_sec)
         return RestSpec("formal_trial_rest", self.formal_trial_rest_sec)
 
 
@@ -197,11 +207,13 @@ def _rest_times_from_values(values: dict) -> RestTimes:
         if values.keys() & _LEGACY_REST_NAMES.values():
             raise ValueError("Do not mix trials/tasks with formal_trial_rest/practice_trial_rest.")
         values = {_LEGACY_REST_NAMES.get(key, key): value for key, value in values.items()}
-    missing = set(_KINDS) - values.keys()
+    missing = set(_REQUIRED_KINDS) - values.keys()
     if missing:
         raise ValueError("Missing rest time settings: " + ", ".join(sorted(missing)) + ".")
     seconds_by_kind = {}
     for name in _KINDS:
+        if name not in values:
+            continue
         seconds = values[name]
         if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
             raise ValueError(f"{name} must be a finite, nonnegative number of seconds.")
@@ -211,8 +223,9 @@ def _rest_times_from_values(values: dict) -> RestTimes:
             valid = False
         if not valid:
             raise ValueError(f"{name} must be a finite, nonnegative number of seconds.")
-        seconds_by_kind[name] = math.ceil(seconds)
-    return RestTimes(**{f"{kind}_sec": seconds_by_kind[kind] for kind in _KINDS})
+        seconds_by_kind[f"{name}_sec"] = math.ceil(seconds)
+    return RestTimes(**seconds_by_kind,
+                     formal_block_size=values.get("formal_block_size", DEFAULT_FORMAL_BLOCK_SIZE))
 
 
 def load_rest_times(path: str | Path) -> RestTimes:

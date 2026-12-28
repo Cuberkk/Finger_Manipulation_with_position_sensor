@@ -840,6 +840,10 @@ class StudyApplication:
         if hasattr(self, "start_button"):
             self.start_button.configure(text=f"Start trial  ·  {self.preparation_sec}s")
 
+    def _formal_trial_number(self, index):
+        """Count formal trials through this position in the participant's assigned order."""
+        return sum(not item.practice for item in self.trials[:index + 1])
+
     def _set_trial_labels(self, index, *, preview=False):
         """Preview the next trial for the participant without changing the advisor's selection."""
         trial = self.trials[index]
@@ -848,7 +852,7 @@ class StudyApplication:
             trial_label = f"{trial.reference} · Practice"
             task = "Practice"
         else:
-            position = sum(not item.practice for item in self.trials[:index + 1])
+            position = self._formal_trial_number(index)
             title = f"Trial {position} / {self.total_trials}"
             trial_label = f"{position} / {self.total_trials} · Ref {trial.reference}"
             task_trials = [item for item in self.trials if not item.practice
@@ -1553,7 +1557,10 @@ class StudyApplication:
                 session_metadata_path = metadata_dir / "session_metadata.json"
                 session = {"user_number": user, "started_local": when.isoformat(), "timezone": self.args.timezone,
                            "demo": self.args.demo, "protocol_file": str(self.args.protocol),
-                           "rest_config_file": str(self.args.rest_config), "rest_seconds": asdict(self.rest_times),
+                           "rest_config_file": str(self.args.rest_config),
+                           "rest_seconds": {key: value for key, value in asdict(self.rest_times).items()
+                                            if key.endswith("_sec") and value is not None},
+                           "formal_block_size": self.rest_times.formal_block_size,
                            **config_metadata, **protocol_metadata,
                            "object_to_sensor4_matrix": self.alignment.tolist(),
                            "storage_layout_version": 5, "participant_directory": session_path.name,
@@ -2202,7 +2209,8 @@ class StudyApplication:
         next_index = self._next_trial_index()
         if not self._completed_trial_saved() or next_index is None:
             return False
-        spec = self.rest_times.between(self.trial, self.trials[next_index])
+        spec = self.rest_times.between(self.trial, self.trials[next_index],
+                                       formal_number=self._formal_trial_number(self.index))
         if spec.total_sec == 0:
             return False
         now = time.monotonic()

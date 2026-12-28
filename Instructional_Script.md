@@ -16,7 +16,7 @@ for each participant. Follow the order shown for their **User ID**.
 **Session plan.** For each size, run one practice trial per task, then 10 formal
 trials per task in the assigned order. Across both sizes, that gives 8 practice
 trials and 80 formal trials. If every break runs in full, the current schedules
-include 99 minutes of rest alone. Check the planned session length
+include 59 minutes of rest alone. Check the planned session length
 against the consent materials.
 
 **Draft assumption to review.** The finger gaiting demonstration assumes
@@ -160,10 +160,11 @@ Explain the timer at the first break.
 > during a break skips the remaining time and can start the next countdown.
 > If the screen asks you to wait, I'll finish the sensor checks first.
 
-Allow 2 minutes after each practice trial, including the last practice before
-formal trials. Allow 1 minute between formal trials, even when the task changes.
-When switching objects, use a single 5-minute break. You can calibrate for
-the upcoming trial during the break.
+Allow 90 seconds after each practice trial, including the last practice before
+formal trials. Allow 30 seconds between formal trials, with a 2-minute break
+after trials 20 and 60. Use a single 5-minute break to switch objects after
+trial 40. The study ends after trial 80. You can calibrate for the upcoming
+trial during each break.
 
 **After the fourth practice with each size**
 

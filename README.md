@@ -523,7 +523,7 @@ In live mode, opening the GUI or selecting a user loads the first unfinished tri
 
 ### Trial Sequence
 
-Practice and formal trials follow the selected user's set order. With the same object, the completed trial determines the rest duration. Changing tasks has no effect on the timer. Switching objects takes priority over either trial duration.
+Practice and formal trials follow the selected user's set order. The completed trial determines the rest duration. Changing tasks has no effect on the timer. Switching objects takes priority over all trial rests.
 
 Before each live practice or formal trial, complete a new **Force bias** and all three **finger frame biases**. The participant then presses **Space** or the advisor selects **Start trial**. After pickup and neutral preparation, each automatic cycle follows **neutral → either side → neutral → opposite side → neutral**. The participant can choose either starting direction on every cycle. The advisor can adjust **Neutral ±°**. There is no movement-range measurement or target-angle setting.
 
@@ -661,16 +661,16 @@ tracking keep the existing display reference.
 
 #### Rest between trials
 
-Set rest durations in seconds in [gui_config.py](docs/user_study_docs/gui_config.py). The GUI applies one interval after a completed trial finishes saving.
+Set rest durations in seconds in [gui_config.py](docs/user_study_docs/gui_config.py). The GUI applies one interval after a completed trial finishes saving. With `formal_block_size = 20`, every 20th formal trial gets a longer break unless the object changes or the study ends. The count follows the formal trial number on the participant display and excludes practice trials.
 
+| When the break occurs | Setting | Rest |
+| --- | --- | --- |
+| After a practice trial, including the last practice before formal trials | `practice_trial_rest = 90` | 90 seconds |
+| After formal trials 20 and 60 | `formal_block_rest = 120` | 2 minutes |
+| When switching objects after formal trial 40 | `objects = 300` | 5 minutes |
+| Between all other formal trials | `formal_trial_rest = 30` | 30 seconds |
 
-| When the next trial uses                                                          | Setting                     | Rest      |
-| --------------------------------------------------------------------------------- | --------------------------- | --------- |
-| A different object size                                                           | `objects = 300`             | 5 minutes |
-| The same object after a practice trial, including the transition to formal trials | `practice_trial_rest = 120` | 2 minutes |
-| The same object after a formal trial, even when the task changes                  | `formal_trial_rest = 60`    | 1 minute  |
-
-There is no rest before the first trial or after the last. Each current schedule includes 8 practice breaks, 78 formal breaks and one object change, totaling **99 minutes** if all breaks run in full.
+There is no rest before the first trial or after formal trial 80. Each current schedule includes 8 practice breaks, 76 regular formal breaks, 2 extended breaks and one object change, totaling **59 minutes** if all breaks run in full.
 
 During rest, the participant sees the next trial's movement demonstration on
 the left, below the trial details, and the circular countdown on the right.
@@ -686,7 +686,7 @@ fingers. An unavailable demonstration leaves the rest timer running.
 
 The circular timer shows the remaining whole seconds. When it reaches zero, the participant sees the Space prompt once the next trial's start requirements are met. Advisor trial-start and navigation controls wait until rest ends or the participant skips it with Space. Ctrl+C still saves and closes normally.
 
-Restart the GUI after edits. Zero skips the corresponding rest and fractional seconds round up. The GUI also accepts a separate file through `--gui-config PATH` or its alias `--rest-config PATH`. For older files, the GUI reads `tasks` as `practice_trial_rest` and `trials` as `formal_trial_rest`. Use one naming scheme per file. Session metadata records the loaded configuration and durations.
+Restart the GUI after edits. Use a positive integer for `formal_block_size`. A duration of zero skips the corresponding rest and fractional seconds round up. The GUI also accepts a separate file through `--gui-config PATH` or its alias `--rest-config PATH`. Files without `formal_block_rest` keep the regular formal rest at block boundaries. For older files, the GUI reads `tasks` as `practice_trial_rest` and `trials` as `formal_trial_rest`. Use one naming scheme per file. Session metadata records the block size and rest durations.
 
 #### Cycle targets
 

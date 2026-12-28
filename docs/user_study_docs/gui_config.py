@@ -12,11 +12,16 @@ formal_target_cycles = 5
 
 # Rest in seconds after the completed trial, even when the task changes.
 # The last practice before formal trials gets the full practice rest.
-# Switching objects overrides either trial rest. Restart the GUI after edits.
+# Switching objects overrides all trial rests. Restart the GUI after edits.
 # Use finite nonnegative numbers. Zero skips rest and fractional seconds round up.
-practice_trial_rest = 120
-formal_trial_rest = 60
+practice_trial_rest = 90
+formal_trial_rest = 30
 objects = 300
+
+# Replace the regular rest after every block of formal trials. Practice does
+# not count. The current schedule switches objects after trial 40 and ends at 80.
+formal_block_size = 20  # Number of formal trials per block (positive integer).
+formal_block_rest = 120  # Seconds after trials 20 and 60 with this schedule.
 
 # Preparation durations in seconds. Use finite positive numbers.
 # Fractional seconds round up. Restart the GUI after edits.
