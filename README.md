@@ -236,6 +236,7 @@ User_Study_Data/              # GUI recordings and pre-study questionnaire data
 ├── User01/                   # Participant/object-size/task/trial folders
 └── demo/                     # Simulated GUI recordings (Git-ignored)
 data_process/                # Single-trial and multi-trial analysis notebooks
+└── ArchivedNotebooks/        # Standalone recorder analyses and exploratory work
 docs/images/                 # Protocol reference images
 docs/mesh_sources/           # Original GLB exports, original STLs, and legacy display assets
 ```
@@ -527,10 +528,10 @@ Practice and formal trials follow the selected user's set order. The completed t
 
 Before each live practice or formal trial, complete a new **Force bias** and all three **finger frame biases**. The participant then presses **Space** or the advisor selects **Start trial**. After pickup and neutral preparation, each automatic cycle follows **neutral → either side → neutral → opposite side → neutral**. The participant can choose either starting direction on every cycle. The advisor can adjust **Neutral ±°**. There is no movement-range measurement or target-angle setting.
 
-Finger gaiting (`G`) uses the same object-Z angle and automatic cycle criteria as yaw. The researcher can also credit a cycle with **+1** during a gaiting trial; this clears the unfinished automatic sequence and preserves the angle reference.
+Finger gaiting (`G`) and yaw share the object-Z angle and automatic cycle sequence. Each has its own neutral band. During a gaiting trial, the researcher can also credit a cycle with **+1**. This clears the unfinished automatic sequence and preserves the angle reference.
 
 During an active rotation practice, the advisor can click **Reset neutral** beside
-the Neutral setting to use the current fresh Sensor 4 orientation as the new
+the four neutral settings to use the current fresh Sensor 4 orientation as the new
 neutral. The measured angle returns to zero while **completed cycles are
 retained**. The digital twin keeps its pickup display reference. The unfinished
 cycle starts again from the new neutral. The same
@@ -692,10 +693,23 @@ Restart the GUI after edits. Use a positive integer for `formal_block_size`. A d
 
 The current [gui_config.py](docs/user_study_docs/gui_config.py) sets `formal_target_cycles = 5` and `training_target_cycles = 20` for formal and practice trials, respectively. Each value must be a positive integer. Restart the GUI after edits. Omitted values default independently to 20. Progress displays use the current trial's target. Session metadata records both configured values, and each trial records its actual `target_cycles`.
 
+Set the neutral band for each task in [gui_config.py](docs/user_study_docs/gui_config.py)
+and restart the GUI. Use a finite, nonnegative number of degrees for
+`NEUTRAL_DEG_ROLL`, `NEUTRAL_DEG_PITCH`, `NEUTRAL_DEG_YAW` or `NEUTRAL_DEG_GAIT`.
+For example, `NEUTRAL_DEG_GAIT = 3.5` sets the Gait band to −3.5° through +3.5°
+and leaves Yaw unchanged. Tasks that reference `NEUTRAL_DEG` or omit their own
+setting use the shared value. Older files without any neutral angles use 5°.
+
+The advisor can edit the four **Neutral ±°** fields before starting a trial.
+Each edit applies to that task across both object sizes and both practice and
+formal trials until changed or the GUI restarts. Session metadata records
+`configured_neutral_deg_by_task`. Each trial records its task's configured
+value as `configured_neutral_deg` and the actual value used as `neutral_deg`.
+
 The cycle angle sums signed rotations about the moving task axis. Each automatic
 cycle starts at neutral. The first movement strictly beyond either edge of the
-configured neutral band sets the starting direction for that cycle. With the
-default band, both −5° and +5° are still neutral. The participant must then pass
+configured neutral band sets the starting direction for that cycle. With a
+5° band, both −5° and +5° are still neutral. The participant must then pass
 through neutral, move beyond the opposite edge of the band and return to neutral.
 No target angle or hold is required.
 Both sequences count, and the starting direction can stay the same or change
@@ -1111,20 +1125,19 @@ Legacy datasets may use `data/{rotation axis}/test_{number}/` with `raw_data.csv
 
 ## Data Analysis
 
-Start Jupyter from the repository root or `data_process/`, and open the appropriate notebook:
+Start Jupyter from the repository root or `data_process/` and choose a notebook.
 
-- [Single-trial Polhemus force analysis](data_process/single_case_polhemus_force_data_analysis.ipynb)
+- [Single-trial Polhemus force analysis](data_process/single_trial_sanity_check.ipynb)
+- [Animate one Polhemus sensor across all trials of a task](data_process/sensor_pose_animation.ipynb)
 - [Synchronize finger forces for one participant](data_process/synchronize_finger_forces.ipynb)
 - [Single-user PCA of synchronized finger forces](data_process/user_level_synced_force_pca.ipynb)
 - [Cross-user variance explained by synchronized force PCs](data_process/cross_user_variance_explained.ipynb)
-- [Multi-trial Polhemus force analysis](data_process/serial_polhemus_force_data_analysis.ipynb)
-- [Single-trial object-origin pipeline analysis](data_process/single_case_object_origin_force_data_analysis.ipynb)
-- [Multi-trial object-origin pipeline analysis](data_process/serial_object_origin_force_data_analysis.ipynb)
-- [Exploratory notebook](data_process/test.ipynb)
 
 For the single-trial viewer, synchronization and single-user PCA, set `USER` to the participant folder name, such as `"User00"` or `"Pilot00"`. Use the same ID for synchronization and PCA. The two folders stay separate even when recordings in `Pilot00` still list `User00` in their metadata.
 
 For GUI recordings, open the single-trial Polhemus notebook and run the setup cell. Under **Select a recording**, set `USER`, `DIAMETER_MM`, `TASK`, and `TRIAL` (a task-local number or `"Practice"`). Rerun that cell to switch trials. The viewer reads the active recording under `User_Study_Data/`. Finger forces, rotation angle and valid rotation-axis errors share the Sensor 4 trial time origin. Colored bands mark timed attempts, hatching marks failed attempts and triangles mark grip-release detections. The viewer does not write data files.
+
+For sensor pose playback, set `USER`, `TASK` and `SENSOR` in the animation notebook, run all cells and press **Play**. Both diameters are included by default. Click a trial to inspect its position in millimetres and its `xyzw` orientation in `polhemus_base`. The notebook reads the original recordings without modifying them. No synchronization export is needed.
 
 For batch synchronization, set `USER` and `INCLUDE_PRACTICE` in the synchronization notebook and run all cells. **Each export clears the selected participant's entire directory under `data_process/SyncedData/` first.** This removes stale attempts and any previous practice exports when practice is disabled. Other participants and all original recordings under `User_Study_Data/` stay unchanged.
 
@@ -1146,7 +1159,14 @@ For **cross-user PCA**, open the cross-user notebook and run all cells. It reads
 
 Within each task and diameter, the notebook holds out one shared formal trial number at a time. The PCs from each row user explain a percentage of the column user's centered test variance. The diagonal uses the same held-out trials for the within-user baseline. The summary averages trial percentages within each condition and gives each condition equal weight. Set `K` for the heatmaps (default 3) and `PAIR` for the two-way breakdown by PC. Practice is always excluded.
 
-The optional standalone section (`RUN_LEGACY_ANALYSIS = True`) and the standalone force analysis notebooks use `data/user_{number}/{diameter}mm/{task}/trial_{number}/`. Their synchronized and segmented files remain under `data/`, and exported PCA figures are saved to `data/analysis_results/`.
+### Archived notebooks
+
+- [Multi-trial Polhemus force analysis](data_process/ArchivedNotebooks/serial_polhemus_force_data_analysis.ipynb)
+- [Single-trial object-origin pipeline analysis](data_process/ArchivedNotebooks/single_case_object_origin_force_data_analysis.ipynb)
+- [Multi-trial object-origin pipeline analysis](data_process/ArchivedNotebooks/serial_object_origin_force_data_analysis.ipynb)
+- [Exploratory notebook](data_process/ArchivedNotebooks/test.ipynb)
+
+The archived force analyses and the optional standalone section of the single-trial Polhemus notebook (`RUN_LEGACY_ANALYSIS = True`) read `data/user_{number}/{diameter}mm/{task}/trial_{number}/`. Their synchronized and segmented files remain under `data/`, and exported PCA figures are saved to `data/analysis_results/`.
 
 In the single-trial PCA routines, combined force and torque data is normalized with `StandardScaler` before PCA. Force-only analysis leaves scaling disabled to preserve the physical magnitude relationships.
 

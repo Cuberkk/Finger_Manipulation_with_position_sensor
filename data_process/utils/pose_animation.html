@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Polhemus pose viewer</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; color: #162e40; background: white; font: 13px/1.4 system-ui, sans-serif;
+         font-variant-numeric: tabular-nums; accent-color: #096e70; height: 100vh; display: flex; flex-direction: column }
+  header { position: sticky; top: 0; z-index: 1; padding: 8px 4px; background: white; border-bottom: 1px solid #c7d6dd }
+  .row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px }
+  .row + .row { margin-top: 9px }
+  strong { font-size: 16px }
+  .legend, output { margin-left: auto }
+  .legend, label, small { font-size: 12px; color: #455e6e }
+  .legend b { padding-left: 6px }
+  button, select { font: inherit; font-weight: 550; border-radius: 5px; border: 1px solid #c6d4dc;
+                   background: white; color: inherit; padding: 4px 8px; cursor: pointer; height: 30px }
+  button:hover, select:hover { background: #edf6f6 }
+  #play { background: #096e70; color: white; border: none; width: 74px }
+  #play:hover { background: #075354 }
+  #time { flex: 1; min-width: 70px; cursor: pointer }
+  #clock { min-width: 104px; text-align: right }
+  input { vertical-align: middle }
+  #panels, section { display: flex; flex: 1; flex-direction: column }
+  h2 { margin: 9px 0 5px; font-size: 13px }
+  .grid { display: grid; flex: 1; gap: 6px; grid-auto-rows: minmax(116px, 1fr);
+          grid-template-columns: repeat(var(--cols), minmax(0, 1fr)) }
+  article { position: relative; border-radius: 6px; background: #f5f8fa; overflow: hidden;
+            border: 1px solid #e0e8ed; display: flex; flex-direction: column }
+  article:hover { border-color: #79abae }
+  article button { font-size: 12px; display: flex; align-items: center; justify-content: space-between;
+                   border: 0; background: transparent; height: 25px; padding: 3px 8px }
+  article span { color: #526979; font-weight: 450 }
+  article .gap { color: #9b441b; font-weight: bold }
+  canvas { width: 100%; height: 0; flex: 1; display: block; cursor: grab; touch-action: none }
+  canvas:active { cursor: grabbing }
+  .progress { height: 3px; background: #138688; transform-origin: left }
+  #readout { text-align: center; padding: 10px; font-size: 13px; word-spacing: 4px }
+  #readout[hidden] { display: none }
+  @media (max-width: 780px) { .grid { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)) } }
+  @media (max-width: 590px) { .legend { margin-left: 0 } small { display: none } }
+</style>
+<header>
+  <div class="row">
+    <strong id="title"></strong>
+    <div class="legend">Sensor axes <b style="color:#cd3545">X</b><b style="color:#008557">Y</b><b style="color:#2364dc">Z</b></div>
+  </div>
+  <div class="row">
+    <button id="play">Play</button>
+    <button id="reset">Restart</button>
+    <input type="range" id="time" min="0" step="any" value="0" aria-label="Elapsed seconds">
+    <output id="clock"></output>
+    <select id="speed" aria-label="Playback speed">
+      <option value=".25">0.25×</option><option value=".5">0.5×</option>
+      <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+    </select>
+  </div>
+  <div class="row">
+    <select id="trial" aria-label="Trial"><option value="">All trials</option></select>
+    <select id="view" aria-label="Camera">
+      <option value="3D">3D view</option><option>XY</option><option>XZ</option><option>YZ</option>
+      <option hidden>Custom</option>
+    </select>
+    <label><input type="checkbox" id="shared"> Shared scale</label>
+    <label><input type="checkbox" id="path" checked> Full path</label>
+    <small>Drag to rotate · Click a plot to expand or return</small>
+  </div>
+</header>
+<main id="panels"></main>
+<div id="readout" hidden></div>
+<script>
+"use strict";
+const data = /*RECORDINGS*/;
+const byId = id => document.getElementById(id);
+const trial = byId("trial"), time = byId("time"), view = byId("view"), play = byId("play");
+const trials = data.trials;
+byId("title").textContent = [data.user, data.task, data.sensor].join("   /   ");
+for (const [i, t] of trials.entries()) {
+  t.duration = t.time.at(-1);
+  t.minZ = Math.min(...t.position.map(p => p[2]));
+  t.breaks = new Set(t.breaks);
+  trial.add(new Option(t.diameter + " mm · " + t.label, i));
+}
+const maxRadius = Math.max(...trials.map(t => t.radius));
+const colors = ["#cd3545", "#008557", "#2364dc"];
+const presets = {"3D": [35, 26], XY: [0, 90], XZ: [0, 0], YZ: [90, 0]};
+let [azimuth, elevation] = presets["3D"];
+let panels = [], elapsed = 0, duration, previous = null;
+
+// Orthographic camera. Project vectors and positions using the same basis.
+function camera() {
+  const a = azimuth * Math.PI / 180, e = elevation * Math.PI / 180;
+  const ca = Math.cos(a), sa = Math.sin(a), ce = Math.cos(e), se = Math.sin(e);
+  return ([x,y,z]) => [ca*x + sa*y, se*(sa*x - ca*y) - ce*z, ce*(sa*x - ca*y) + se*z];
+}
+
+// Rotate the three sensor basis vectors into polhemus_base. Sending only
+// xyzw keeps long trials small enough to display in one notebook output.
+function sensorAxes([x,y,z,w]) {
+  const s = 2 / (x*x + y*y + z*z + w*w);
+  return [
+    [1-s*(y*y+z*z), s*(x*y+z*w), s*(x*z-y*w)],
+    [s*(x*y-z*w), 1-s*(x*x+z*z), s*(y*z+x*w)],
+    [s*(x*z+y*w), s*(y*z-x*w), 1-s*(x*x+y*y)]
+  ];
+}
+
+function line(ctx, a, b, color, width = 1) {
+  ctx.beginPath();
+  ctx.moveTo(...a);
+  ctx.lineTo(...b);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+function triad(ctx, project, point, axes, size, labels) {
+  const [x,y] = point;
+  const vectors = axes.map((v,i) => [...project(v), i]).sort((u,v) => u[2] - v[2]);
+  for (const [dx,dy,depth,i] of vectors) {
+    const length = Math.hypot(dx,dy) * size;
+    const angle = Math.atan2(dy,dx);
+    const head = Math.min(length/2, Math.max(6, size/6));
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(angle);
+    line(ctx, [0,0], [length-head*.65,0], colors[i], Math.max(2.4, size/16));
+    ctx.fillStyle = colors[i];
+    ctx.beginPath();
+    ctx.moveTo(length,0);
+    ctx.lineTo(length-head,head*.52);
+    ctx.lineTo(length-head,-head*.52);
+    ctx.fill();
+    ctx.restore();
+    if (labels && length > 5) {
+      ctx.fillStyle = colors[i];
+      ctx.fillText("XYZ"[i], x+dx*size+10*Math.cos(angle), y+dy*size+10*Math.sin(angle));
+    }
+  }
+  ctx.fillStyle = "#163044";
+  ctx.beginPath();
+  ctx.arc(x,y,Math.max(3,size/15),0,2*Math.PI);
+  ctx.fill();
+}
+
+// Rebuild the projected path only when the camera, scale or canvas size changes.
+function projectPanel(panel, project, sharedScale) {
+  const {canvas, t} = panel, w = canvas.clientWidth, h = canvas.clientHeight;
+  const ratio = devicePixelRatio || 1;
+  canvas.width = Math.round(w*ratio);
+  canvas.height = Math.round(h*ratio);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(ratio,ratio);
+  ctx.font = "bold 12px system-ui";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const span = Math.min(w,h);
+  const scale = sharedScale ?? span * .26 / Math.max(t.radius, .1);
+  const at = v => {
+    const [u,b] = project(v);
+    return [w/2 + scale*u, h/2 + scale*b];
+  };
+  const points = t.position.map(p => at(p.map((x,i) => x-t.center[i])));
+  const path = new Path2D();
+  points.forEach(([x,y],i) => {
+    if (i === 0 || t.breaks.has(i-1)) path.moveTo(x,y);
+    else path.lineTo(x,y);
+  });
+  Object.assign(panel, {ctx,w,h,span,scale,points,path,project,at});
+}
+
+// The XY reference grid sits at this trial's minimum displayed Z.
+function drawGrid(panel, index, gap) {
+  const {t,ctx,at,points,scale,span} = panel;
+  const r = span * .26 / scale;
+  const z = t.minZ - t.center[2];
+  const n = trial.value === "" ? 2 : 4;
+  for (let k = -n; k <= n; k++) {
+    const d = r*k/n;
+    line(ctx,at([-r,d,z]),at([r,d,z]),"#dfe7ec");
+    line(ctx,at([d,-r,z]),at([d,r,z]),"#dfe7ec");
+  }
+  if (!gap) {
+    const [x,y] = t.position[index];
+    const below = at([x-t.center[0],y-t.center[1],z]);
+    ctx.setLineDash([3,3]);
+    line(ctx,points[index],below,"#7f97a7");
+    ctx.setLineDash([]);
+  }
+}
+
+function draw(panel, focus) {
+  const {t,ctx,w,h,span,scale,points,path,project,status,bar} = panel;
+  const now = Math.min(elapsed,t.duration);
+  let i = panel.index;
+  while (i > 0 && t.time[i] > now) i--;
+  while (i+1 < t.time.length && t.time[i+1] <= now) i++;
+  panel.index = i;
+  const gap = t.breaks.has(i) && now > t.time[i];
+  status.className = gap ? "gap" : "";
+  status.textContent = gap ? "Gap" : (now === t.duration ? "End · " : "") + t.duration.toFixed(1) + " s";
+  bar.style.transform = "scaleX(" + now/t.duration + ")";
+  ctx.clearRect(0,0,w,h);
+  if (Math.abs(elevation) > 3) drawGrid(panel,i,gap);
+  if (byId("path").checked) {
+    ctx.lineWidth = focus ? 2 : 1.3;
+    ctx.strokeStyle = "#acbecb";
+    ctx.stroke(path);
+  }
+  if (focus) {
+    triad(ctx, project, [60,h-68], [[1,0,0],[0,1,0],[0,0,1]], 34, true);
+    ctx.fillStyle = "#425b6d";
+    ctx.fillText("Base",60,h-16);
+    const unit = 10 ** Math.floor(Math.log10(w*.18/scale));
+    const mm = [5,2,1].find(n => n*unit*scale <= w*.18) * unit;
+    line(ctx,[w-20-mm*scale,h-24],[w-20,h-24],"#425b6d",2);
+    ctx.fillText(Number(mm.toPrecision(2)) + " mm",w-20-mm*scale/2,h-38);
+    const values = (v,n) => v.map(x => x.toFixed(n)).join("   ");
+    byId("readout").textContent = gap ? "Tracking gap" :
+      "XYZ (mm)   " + values(t.position[i],2) + "    ·    q (xyzw)   " + values(t.quaternion[i],4);
+  }
+  if (gap) return;
+  ctx.beginPath();
+  ctx.moveTo(...points[i]);
+  for (let j = i-1; j >= 0 && now-t.time[j] <= .8 && !t.breaks.has(j); j--) ctx.lineTo(...points[j]);
+  ctx.lineWidth = focus ? 3.5 : 2.5;
+  ctx.strokeStyle = "#0e8486";
+  ctx.stroke();
+  triad(ctx,project,points[i],sensorAxes(t.quaternion[i]),span*(focus ? .16 : .21),focus);
+}
+
+function render() {
+  time.value = elapsed;
+  byId("clock").textContent = elapsed.toFixed(2) + " / " + duration.toFixed(2) + " s";
+  for (const p of panels) draw(p,trial.value !== "");
+}
+
+function reproject() {
+  const project = camera();
+  const span = Math.min(...panels.map(p => Math.min(p.canvas.clientWidth,p.canvas.clientHeight)));
+  const sharedScale = byId("shared").checked ? span * .26 / Math.max(maxRadius, .1) : null;
+  for (const p of panels) projectPanel(p,project,sharedScale);
+  render();
+}
+
+function createPanel(t,grid) {
+  const article = document.createElement("article");
+  article.innerHTML = '<button><b></b><span></span></button><canvas></canvas><div class="progress"></div>';
+  grid.append(article);
+  const canvas = article.querySelector("canvas");
+  const toggle = () => {
+    trial.value = trial.value === "" ? trials.indexOf(t) : "";
+    layout();
+  };
+  article.querySelector("b").textContent = trial.value === "" ? t.label + "  ↗" : "← All trials";
+  article.querySelector("button").onclick = toggle;
+  const panel = {t, canvas, index: 0, status: article.querySelector("span"), bar: article.querySelector(".progress")};
+  panels.push(panel);
+  let drag;
+  canvas.onpointerdown = e => {
+    drag = {x:e.clientX, y:e.clientY, azimuth, elevation, moved:false};
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove = e => {
+    if (!drag) return;
+    const dx = e.clientX-drag.x, dy = e.clientY-drag.y;
+    if (Math.hypot(dx,dy) < 4 && !drag.moved) return;
+    drag.moved = true;
+    azimuth = drag.azimuth + dx*.6;
+    elevation = Math.max(-90, Math.min(90, drag.elevation + dy*.6));
+    view.value = "Custom";
+    reproject();
+  };
+  canvas.onpointerup = () => { if (drag && !drag.moved) toggle(); drag = null; };
+  canvas.onpointercancel = () => { drag = null; };
+}
+
+function layout() {
+  const visible = trial.value === "" ? trials : [trials[Number(trial.value)]];
+  panels = [];
+  byId("panels").replaceChildren();
+  byId("readout").hidden = trial.value === "";
+  byId("readout").textContent = "Loading pose…";
+  for (const diameter of new Set(visible.map(t => t.diameter))) {
+    const group = visible.filter(t => t.diameter === diameter);
+    const section = document.createElement("section");
+    section.innerHTML = '<h2></h2><div class="grid"></div>';
+    section.firstChild.textContent = diameter + " mm";
+    const grid = section.lastChild;
+    grid.style.setProperty("--cols", Math.min(group.length,group.length > 10 ? 6 : 5));
+    byId("panels").append(section);
+    for (const t of group) createPanel(t,grid);
+  }
+  duration = Math.max(...visible.map(t => t.duration));
+  elapsed = Math.min(elapsed,duration);
+  time.max = duration;
+  window.scrollTo(0,0);
+  reproject();
+}
+
+function pause() {
+  previous = null;
+  play.textContent = "Play";
+}
+function tick(now) {
+  if (previous === null) return;
+  elapsed = Math.min(duration, elapsed + Math.max(0,now-previous)/1000 * Number(byId("speed").value));
+  previous = now;
+  render();
+  if (elapsed >= duration) pause();
+  else requestAnimationFrame(tick);
+}
+play.onclick = () => {
+  if (previous !== null) return pause();
+  if (elapsed >= duration) elapsed = 0;
+  play.textContent = "Pause";
+  previous = performance.now();
+  requestAnimationFrame(tick);
+};
+byId("reset").onclick = () => { elapsed = 0; render(); };
+time.oninput = () => { elapsed = Number(time.value); render(); };
+trial.onchange = layout;
+view.onchange = () => { [azimuth,elevation] = presets[view.value]; reproject(); };
+byId("shared").onchange = reproject;
+byId("path").onchange = render;
+window.onresize = reproject;
+layout();
+</script>
+</html>

@@ -42,7 +42,7 @@ from utils.gui.rest_view import REST_TITLES, RestCountdownView
 from utils.gui.shutdown import ShutdownSignals
 from utils.gui.study_progress import StudyProgress
 from utils.gui.study_model import (
-    RotationAxisTracker, RotationCounter, load_trials, trials_for_user,
+    DEFAULT_NEUTRAL_DEG, PROTOCOL_TASKS, RotationAxisTracker, RotationCounter, load_trials, trials_for_user,
     relative_rotation,
 )
 from utils.gui.study_io import (
@@ -66,6 +66,11 @@ def report(message, error=False):
         print(f"Study GUI: {message}", file=sys.stderr if error else sys.stdout, flush=True)
     except (OSError, ValueError):
         pass
+
+
+def _neutral_text(degrees: float) -> str:
+    """Show the same threshold in both windows without rounding the editable value."""
+    return str(degrees).removesuffix(".0")
 
 
 class ForceChart(tk.Canvas):
@@ -145,6 +150,9 @@ class StudyApplication:
         self.rest_times = settings.rest_times
         self.formal_target_cycles = settings.formal_target_cycles
         self.training_target_cycles = settings.training_target_cycles
+        self.configured_neutral_deg_by_task = {
+            task: settings.neutral_deg_for(task) for task in PROTOCOL_TASKS.values()
+        }
         self.pickup_sec = settings.pickup_sec
         self.regrasp_sec = settings.regrasp_sec
         self.hold_neutral_sec = settings.hold_neutral_sec
@@ -162,6 +170,8 @@ class StudyApplication:
             "display_initial_rotation": self.display_initial_rotation.tolist(),
             "formal_target_cycles": self.formal_target_cycles,
             "training_target_cycles": self.training_target_cycles,
+            "configured_neutral_deg": settings.neutral_deg,
+            "configured_neutral_deg_by_task": self.configured_neutral_deg_by_task,
             "sensor4_only": self.sensor4_only,
             "orientation_source": "simulated" if simulated_poses else "live_sensor4_tf",
             "force_source": "disabled" if self.sensor4_only else "simulated" if args.demo else "live",
@@ -202,7 +212,7 @@ class StudyApplication:
         self._preparation_layout = False
         self._neutral_reset_arrival = None
         self._neutral_reset_events = []
-        self.counter = self._new_rotation_counter()
+        self.counter = self._new_rotation_counter(self.configured_neutral_deg_by_task[self.trial.task])
         self.axis_tracker = None
         self._measured_axis_pose = None
         self.manual_count = 0
@@ -236,7 +246,9 @@ class StudyApplication:
         self._waveform_last_refresh = None
         self.user = tk.StringVar(value=self.protocol_user)
         self.selection = tk.StringVar()
-        self.neutral = tk.StringVar(value="5")
+        self.neutral_by_task = {task: tk.StringVar(value=_neutral_text(angle))
+                                for task, angle in self.configured_neutral_deg_by_task.items()}
+        self.neutral = self.neutral_by_task[self.trial.task]
         self.require_ft = tk.BooleanVar(value=not self.sensor4_only)
         self.record_demo_data = tk.BooleanVar(value=True)
         self.record_demo_box = None
@@ -313,7 +325,7 @@ class StudyApplication:
             "applies_to": "practice and measured rotation trials",
         }
 
-    def _new_rotation_counter(self, neutral_deg=5.0):
+    def _new_rotation_counter(self, neutral_deg=DEFAULT_NEUTRAL_DEG):
         settings = self._cycle_quality_metadata()
         return RotationCounter(
             neutral_deg=neutral_deg,
@@ -440,10 +452,13 @@ class StudyApplication:
         self.label(control, variable=self.axis_motion_label, size=10, color=MUTED).pack(anchor="w", pady=(0, 8))
         settings = tk.Frame(control, bg="white")
         settings.pack(fill="x")
-        self.label(settings, "Neutral ±°", size=9).pack(side="left", padx=(0, 6))
-        entry = ttk.Entry(settings, textvariable=self.neutral, width=5)
-        entry.pack(side="left", padx=(0, 16))
-        self.setting_entries = [entry]
+        self.label(settings, "Neutral ±°", size=9, bold=True).pack(side="left", padx=(0, 10))
+        self.setting_entries = []
+        for name, task in PROTOCOL_TASKS.items():
+            self.label(settings, name, size=9).pack(side="left", padx=(0, 4))
+            entry = ttk.Entry(settings, textvariable=self.neutral_by_task[task], width=5)
+            entry.pack(side="left", padx=(0, 10))
+            self.setting_entries.append(entry)
         self.reset_neutral_button = ttk.Button(settings, text="Reset neutral",
                                                command=self.reset_practice_neutral, state="disabled")
         self.reset_neutral_button.pack(side="left", padx=(0, 16))
@@ -650,7 +665,7 @@ class StudyApplication:
                 # currently prevent starting the next one.
                 self._check_trial_force_bias(self.bridge.snapshot(), index=next_index)
                 self._check_trial_finger_frame_bias(self.bridge.snapshot(), index=next_index)
-                self._prepare_trial_start()
+                self._prepare_trial_start(trial=self.trials[next_index])
             except (ValueError, OverflowError) as exc:
                 self.notice.set(str(exc))
                 self.participant_start_error = True
@@ -883,7 +898,13 @@ class StudyApplication:
         self._participant_force_bias_error = False
         self.selection.set(self._trial_choices()[index])
         self._participant_finger_frame_bias_error = False
-        self.counter = self._new_rotation_counter()
+        if hasattr(self, "neutral_by_task"):
+            self.neutral = self.neutral_by_task[self.trial.task]
+        neutral_deg = self._neutral_value(self.trial.task)
+        if neutral_deg is None:
+            # A partially edited field must not block trial navigation.
+            neutral_deg = self.configured_neutral_deg_by_task[self.trial.task]
+        self.counter = self._new_rotation_counter(neutral_deg)
         self.axis_tracker = RotationAxisTracker(self.trial.axis) if self.trial.axis else None
         self.manual_count, self.baseline, self.angle = 0, None, 0.0
         self._neutral_reset_arrival = None
@@ -1384,8 +1405,20 @@ class StudyApplication:
                 raise ValueError("Waiting for finger-frame force: " + ", ".join(missing) + ". Check the updated publishers.")
         return pose
 
-    def _prepare_trial_start(self, snapshot=None):
-        counter = self._new_rotation_counter(float(self.neutral.get()))
+    def _neutral_value(self, task):
+        field = getattr(self, "neutral_by_task", {}).get(task, self.neutral)
+        try:
+            value = float(field.get())
+        except ValueError:
+            return None
+        return value if math.isfinite(value) and value >= 0 else None
+
+    def _prepare_trial_start(self, snapshot=None, *, trial=None):
+        trial = self.trial if trial is None else trial
+        neutral_deg = self._neutral_value(trial.task)
+        if neutral_deg is None:
+            raise ValueError(f"{trial.task_name} neutral must be a finite, nonnegative angle in degrees.")
+        counter = self._new_rotation_counter(neutral_deg)
         self.preflight(self.bridge.snapshot() if snapshot is None else snapshot)
         return counter
 
@@ -1606,6 +1639,8 @@ class StudyApplication:
                         "started_utc": self.started_utc, "timezone": self.args.timezone, "demo": self.args.demo,
                         "data_recorded": recording_enabled, "demo_cycle_count_skipped": False,
                         "recording_kind": "trial", "target_cycles": self.target_cycles,
+                        "configured_neutral_deg": config_metadata.get("configured_neutral_deg_by_task", {}).get(
+                            self.trial.task, self.counter.neutral_deg),
                         "neutral_deg": self.counter.neutral_deg,
                         "cycle_detection": "direction_sequence",
                         "cycle_sequence": ["neutral", "first_direction", "neutral", "opposite_direction", "neutral"],
@@ -2348,8 +2383,9 @@ class StudyApplication:
                 self.notice.set(message)
         self.part_instruction.configure(text=self.participant_instruction(now, tracking))
         angle_text = "—" if self.angle is None else f"{self.angle:+.1f}°"
-        angle_label = (f"Cycle angle  {angle_text}   ·   Neutral ±{self.counter.neutral_deg:g}°"
-                       if self.trial.axis else "")
+        neutral_deg = self._neutral_value(self.trial.task) if self.state == "ready" else self.counter.neutral_deg
+        angle_label = (f"Cycle angle  {angle_text}   ·   Neutral ±{_neutral_text(neutral_deg)}°"
+                       if self.trial.axis and neutral_deg is not None else "")
         if self.state == "recording" and self._needs_neutral:
             angle_label = "Cycle counting paused"
         self.part_angle.configure(text=angle_label)

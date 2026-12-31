@@ -13,9 +13,10 @@ import re
 import numpy as np
 
 
-_TASKS = {"Roll": "roll", "Pitch": "pitch", "Yaw": "yaw", "Gait": "finger_gating"}
+PROTOCOL_TASKS = {"Roll": "roll", "Pitch": "pitch", "Yaw": "yaw", "Gait": "finger_gating"}
 _TASK_CODES = {"roll": "R", "pitch": "P", "yaw": "Y", "finger_gating": "G"}
 _AXES = {"roll": "x", "pitch": "y", "yaw": "z", "finger_gating": "z"}
+DEFAULT_NEUTRAL_DEG = 5.0
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,7 @@ class TrialSpec:
 
     @property
     def task_name(self) -> str:
-        return next(name for name, task in _TASKS.items() if task == self.task)
+        return next(name for name, task in PROTOCOL_TASKS.items() if task == self.task)
 
     @property
     def lookup_fields(self) -> dict:
@@ -79,14 +80,14 @@ def load_trials(path: str | Path) -> list[TrialSpec]:
                 raise ValueError(f"Status must be Practice or Formal on row {row_number}.")
             if not diameter.isascii() or not diameter.isdecimal() or int(diameter) <= 0:
                 raise ValueError(f"Invalid diameter on row {row_number}: {diameter!r}")
-            if task_name not in _TASKS:
+            if task_name not in PROTOCOL_TASKS:
                 raise ValueError(f"Invalid task on row {row_number}: {task_name!r}")
             practice = status == "Practice"
             if (practice and number != "NA") or (not practice and
                     (not number.isascii() or not number.isdecimal())):
                 raise ValueError(f"Trial_Number must be NA for Practice or a nonnegative integer for Formal on row {row_number}.")
             repetition = None if practice else int(number)
-            task = _TASKS[task_name]
+            task = PROTOCOL_TASKS[task_name]
             suffix = "Practice" if practice else str(repetition)
             code = f"{int(diameter)}{_TASK_CODES[task]}{suffix}"
             reference_pattern = r"P\d+" if practice else r"\d+"
@@ -380,7 +381,7 @@ class RotationCounter:
         "complete": "All cycles complete.",
     }
 
-    def __init__(self, neutral_deg: float = 5,
+    def __init__(self, neutral_deg: float = DEFAULT_NEUTRAL_DEG,
                  target_cycles: int = 20, max_gap_sec: float = .5, *,
                  axial_error_threshold_deg: float = 30.0,
                  axial_error_max_exceedance_ratio: float = .20):

@@ -10,17 +10,19 @@ from typing import NamedTuple
 
 import numpy as np
 
-from utils.gui.study_model import TrialSpec
+from utils.gui.study_model import DEFAULT_NEUTRAL_DEG, PROTOCOL_TASKS, TrialSpec
 
 
 _REQUIRED_KINDS = ("formal_trial_rest", "practice_trial_rest", "objects")
 _KINDS = _REQUIRED_KINDS + ("formal_block_rest",)
 _LEGACY_REST_NAMES = {"trials": "formal_trial_rest", "tasks": "practice_trial_rest"}
 _STUDY_SETTINGS = ("SENSOR4_FROM_OBJECT",)
+_NEUTRAL_SETTINGS = {task: f"NEUTRAL_DEG_{name.upper()}" for name, task in PROTOCOL_TASKS.items()}
 _OPTIONAL_SETTINGS = ("TF_WAIT_TOLERANCE_MS", "FORCE_LIMIT_N", "TORQUE_LIMIT_NMM",
                       "NIDAQ_SAMPLE_RATE_HZ", "LABJACK_SAMPLE_RATE_HZ", "POSE_RATE_HZ",
                       "RELEASE_FORCE_THRESHOLD_N", "MICRO_GAIT_FORCE_THRESHOLD_N",
-                      "PICKUP_SEC", "REGRASP_SEC", "HOLD_NEUTRAL_SEC",
+                      "PICKUP_SEC", "REGRASP_SEC", "HOLD_NEUTRAL_SEC", "NEUTRAL_DEG",
+                      *_NEUTRAL_SETTINGS.values(),
                       "AXIAL_ERROR_THRESHOLD_DEG", "AXIAL_ERROR_MAX_EXCEEDANCE_RATIO",
                       "DEMO_SENSOR4_ONLY", "formal_target_cycles", "training_target_cycles",
                       "DISPLAY_INITIAL_ROTATION", "FINGER_FRAME_BIAS_BASE_FROM_FINGER",
@@ -118,6 +120,12 @@ class StudySettings:
     object_from_sensor4: np.ndarray | None = None  # Homogeneous transform with translation in mm.
     regrasp_sec: int = DEFAULT_REGRASP_SEC
     micro_gait_force_threshold_n: float = DEFAULT_MICRO_GAIT_FORCE_THRESHOLD_N
+    neutral_deg: float = DEFAULT_NEUTRAL_DEG
+    neutral_deg_by_task: dict[str, float] = field(default_factory=dict)
+
+    def neutral_deg_for(self, task: str) -> float:
+        """Resolve the band by task, including independent Yaw and Gait values."""
+        return self.neutral_deg_by_task.get(task, self.neutral_deg)
 
 
 _ARITHMETIC = {ast.Add: operator.add, ast.Sub: operator.sub,
@@ -297,8 +305,9 @@ def _positive_integer_setting(value, name: str) -> int:
     return value
 
 
-def _bounded_setting(value, name: str, maximum: float) -> float:
-    message = f"{name} must be a finite number between 0 and {maximum:g}, inclusive."
+def _bounded_setting(value, name: str, maximum: float = math.inf) -> float:
+    message = (f"{name} must be a finite number between 0 and {maximum:g}, inclusive."
+               if math.isfinite(maximum) else f"{name} must be a finite, nonnegative number.")
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(message)
     try:
@@ -363,6 +372,9 @@ def load_study_settings(path: str | Path) -> StudySettings:
             values.get("REGRASP_SEC", DEFAULT_REGRASP_SEC), "REGRASP_SEC")),
         hold_neutral_sec=math.ceil(_positive_setting(
             values.get("HOLD_NEUTRAL_SEC", DEFAULT_HOLD_NEUTRAL_SEC), "HOLD_NEUTRAL_SEC")),
+        neutral_deg=_bounded_setting(values.get("NEUTRAL_DEG", DEFAULT_NEUTRAL_DEG), "NEUTRAL_DEG"),
+        neutral_deg_by_task={task: _bounded_setting(values[name], name)
+                             for task, name in _NEUTRAL_SETTINGS.items() if name in values},
         axial_error_threshold_deg=_bounded_setting(
             values.get("AXIAL_ERROR_THRESHOLD_DEG", DEFAULT_AXIAL_ERROR_THRESHOLD_DEG),
             "AXIAL_ERROR_THRESHOLD_DEG", 90),

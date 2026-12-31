@@ -20,7 +20,7 @@ import numpy as np
 from utils.gui.force_history import ForceHistory, ForceHistorySample
 from utils.gui.force_release import grip_observation
 from utils.gui.rest import DEFAULT_POSE_RATE_HZ
-from utils.gui.study_model import normalize_quaternion
+from utils.gui.study_model import DEFAULT_NEUTRAL_DEG, normalize_quaternion
 
 FINGERS = ("thumb", "index", "middle")
 SENSORS = {"thumb": 1, "index": 3, "middle": 2}
@@ -602,7 +602,7 @@ class ROSBridge:
         self._force_release_last_arrival = None
         self.error = None
         self.demo_axis = "x"
-        self.demo_neutral_deg = 5.0
+        self.demo_neutral_deg = DEFAULT_NEUTRAL_DEG
         self.demo_motion_start = None
         self.demo_alignment = np.eye(3)
         self.demo_baseline = np.array([0.0, 0.0, 0.0, 1.0])
@@ -1166,8 +1166,8 @@ class ROSBridge:
             return {"invalid": {f"{k[0]}_{k[1]}": v for k, v in self.invalid.items()},
                     "gaps": {f"{k[0]}_{k[1]}": v for k, v in self.gaps.items()}, "pose_drops": self.pose_drops}
 
-    def begin(self, writer, axis, *, neutral_deg=5.0, alignment=None, baseline=None, expected_bias=None,
-              micro_gait_force_threshold_n=None):
+    def begin(self, writer, axis, *, neutral_deg=DEFAULT_NEUTRAL_DEG, alignment=None, baseline=None,
+              expected_bias=None, micro_gait_force_threshold_n=None):
         """Begin recording, with demo poses expressed using the real trial frames.
 
         alignment maps object/mesh axes to sensor4 axes; baseline is the sensor4 xyzw

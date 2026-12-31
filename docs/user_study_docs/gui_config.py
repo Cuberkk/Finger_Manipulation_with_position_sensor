@@ -1,5 +1,5 @@
 import numpy as np
-# Shared GUI, acquisition, and central ATI settings: literal assignments only.
+# Shared GUI, acquisition, and central ATI settings. Define shared values before use.
 # This file is read without execution. Restart the affected process after edits.
 # With --demo: True uses live Sensor 4 TF only; False simulates all sensors.
 # Sensor 4 testing disables ATI bias/release checks. Ignored without --demo.
@@ -9,6 +9,16 @@ DEMO_SENSOR4_ONLY = False
 # Use positive integers. Restart the GUI after edits.
 training_target_cycles = 20
 formal_target_cycles = 5
+
+# Neutral bands for cycle counting, in degrees. Both edges count as neutral.
+# Replace NEUTRAL_DEG on the right with a finite nonnegative number to set
+# a task independently (e.g. NEUTRAL_DEG_GAIT = 3.5 means ±3.5°).
+# Practice and formal trials share these settings. Restart the GUI after edits.
+NEUTRAL_DEG = 15.0
+NEUTRAL_DEG_ROLL = NEUTRAL_DEG
+NEUTRAL_DEG_PITCH = 5.0
+NEUTRAL_DEG_YAW = NEUTRAL_DEG
+NEUTRAL_DEG_GAIT = NEUTRAL_DEG
 
 # Rest in seconds after the completed trial, even when the task changes.
 # The last practice before formal trials gets the full practice rest.
@@ -25,7 +35,7 @@ formal_block_rest = 120  # Seconds after trials 20 and 60 with this schedule.
 
 # Preparation durations in seconds. Use finite positive numbers.
 # Fractional seconds round up. Restart the GUI after edits.
-PICKUP_SEC = 10        # Initial pickup before recording.
+PICKUP_SEC = 5        # Initial pickup before recording.
 REGRASP_SEC = 5        # Time to adjust the grip after a release during recording.
 HOLD_NEUTRAL_SEC = 3   # Neutral calibration after either pickup period.
 
