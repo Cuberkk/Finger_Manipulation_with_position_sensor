@@ -1,6 +1,7 @@
 """Display one study recording on the acquisition clock used for its cycle boundaries."""
 
 import csv
+import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -9,8 +10,9 @@ from matplotlib.font_manager import fontManager
 from matplotlib.ticker import MaxNLocator
 import numpy as np
 
+from data_process.utils import sync_finger_forces as sync
 from data_process.utils.study_data import analysis_directory, cycle_source_interval, read_trial_metadata
-from utils.gui.study_io import FINGERS, FORCE_HEADER, active_trial_metadata
+from utils.gui.study_io import FINGERS, FORCE_HEADER, active_trial_metadata, participant_directories
 from utils.gui.study_model import load_trials
 
 
@@ -53,6 +55,104 @@ def _read_series(path, fields, baseline):
         raise ValueError(f"Missing samples or invalid timestamps in {path}")
     data[:, 0] -= baseline
     return data
+
+
+def _exported_trial(user, diameter_mm, task, trial):
+    """Find the exact recording used for this participant's synchronized trial."""
+    output = analysis_directory(sync.SYNC_DIR, user)
+    number = str(trial).strip().lower().removeprefix("trial").strip()
+    with (output / "sync_summary.csv").open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if (row["status"] == "saved" and int(row["diameter_mm"]) == diameter_mm
+                    and row["task"].lower() == task.strip().lower() and row["trial"].lower() == number):
+                return output, row
+    raise ValueError(f"No saved trial matches {output.name}, {diameter_mm} mm, {task}, {trial}. "
+                     "Check the size, task and trial in sync_summary.csv.")
+
+
+@plt.rc_context({"font.family": FONT, "figure.facecolor": "white", "axes.facecolor": "white"})
+def plot_sync_trial(user, diameter_mm, task, trial, *, synced):
+    """Show native or synchronized forces alongside the recorded cycles and task angle."""
+    output, row = _exported_trial(user, diameter_mm, task, trial)
+    relative = Path(row["file"])
+    baseline = float(row["baseline_source_timestamp_sec"])
+    intervals = row["holding_intervals_source_sec"]
+    holds = np.asarray(json.loads(intervals or "[]")).reshape(-1, 2) - baseline
+    source = relative.parent.with_name(row["source_trial"])
+    roots = participant_directories(sync.STUDY_DATA_DIR / output.name)
+    folder = next((root / source for root in roots if (root / source).is_dir()), roots[0] / source)
+    metadata = folder / "trial_metadata.json"
+    meta = json.loads(metadata.read_text(encoding="utf-8")) if metadata.is_file() else {}
+    cycles = meta.get("cycle_results", [])
+    progress = folder / "rotation_progress.csv"
+    angle = _read_series(progress, ("source_timestamp_sec", "angle_deg"), baseline) if progress.is_file() else None
+
+    if synced:
+        data = np.loadtxt(output / relative, delimiter=",", skiprows=1, ndmin=2)
+        time, forces = data[:, 1], data[:, 2:]
+        # Break the plotted lines at removed intervals without changing any CSV samples.
+        if len(holds):
+            middle = holds.mean(axis=1)
+            cuts = np.searchsorted(time, middle)
+            time = np.insert(time, cuts, middle)
+            forces = np.insert(forces, cuts, np.nan, axis=0)
+        series = [(time, xyz) for xyz in np.split(forces, len(FINGERS), axis=1)]
+        title = "Synchronized finger forces"
+        detail = f"{row['reference']} reference    /    {len(data):,} samples per finger"
+    else:
+        series = []
+        for finger in FINGERS:
+            raw = _read_series(folder / "finger_forces" / f"{finger}.csv", FORCE_HEADER, baseline)
+            series.append((raw[:, 0], raw[:, 1:]))
+        title = "Original finger forces"
+        detail = "Native timestamps"
+    if not intervals:
+        detail += "    /    Holding removal disabled"
+    elif not len(holds):
+        detail += "    /    No holds detected"
+    else:
+        detail += f"    /    {int(row['holding_rows']):,} aligned rows removed"
+
+    heights = [0.34 if len(cycles) > 8 else 0.24, 1, 1, 1, 0.9]
+    fig, axes = plt.subplots(5, sharex=True, figsize=(13, 8.25),
+                             gridspec_kw={"height_ratios": heights})
+    fig.subplots_adjust(left=0.105, right=0.98, top=0.87, bottom=0.08, hspace=0.10)
+    fig.suptitle(title, x=0.02, y=0.97, ha="left", weight="bold", fontsize=17)
+    trial_label = "Practice" if row["trial"] == "Practice" else f"Trial {row['trial']}"
+    fig.text(0.02, 0.90, f"{output.name}    /    {diameter_mm} mm    /    {row['task']}    /    "
+                         f"{trial_label}    /    {detail}", fontsize=11, color="#404040")
+    axes[2].sharey(axes[1])
+    axes[3].sharey(axes[1])
+    for ax, finger, (t, xyz) in zip(axes[1:4], FINGERS, series):
+        for name, values, color in zip(FORCE_HEADER[1:], xyz.T, ("#125b98", "#bf481e", "#08765c")):
+            ax.plot(t, values, label=name, color=color, lw=1.1)
+        ax.set_ylabel(f"{finger.title()}\n(N)")
+
+    # The angle is a separate recorded signal. Keep it visible across gaps in the force export.
+    rotation = axes[-1]
+    if angle is not None:
+        rotation.plot(angle[:, 0], angle[:, 1], color="#242b3a", lw=1.4, label="Rotation angle")
+    else:
+        rotation.text(0.5, 0.65, "No recorded rotation angle", ha="center", transform=rotation.transAxes)
+    rotation.set_ylabel("Rotation\nangle (°)")
+    _shade_cycles(axes, cycles, baseline)
+    for ax in axes[1:]:
+        for start, onset in holds:
+            ax.axvspan(start, onset, facecolor="#f69d0b", alpha=0.40, lw=0, zorder=1, label="Holding")
+        ax.yaxis.label.set(rotation=0, ha="left", va="center", weight="bold")
+        ax.yaxis.set_label_coords(-0.097, 0.5)
+        ax.yaxis.set_major_locator(MaxNLocator(nbins=4, min_n_ticks=3))
+        ax.spines[:].set_visible(False)
+        ax.tick_params(length=0, pad=5)
+        ax.grid(axis="y", lw=0.6, alpha=0.35)
+        ax.axhline(0, color="#444444", lw=0.7, alpha=0.6, zorder=0)
+    rotation.margins(x=0)
+    rotation.set_xlim(left=min(0, rotation.get_xlim()[0]))
+    rotation.set_xlabel("Time from trial baseline (s)", labelpad=8)
+    handles, labels = axes[1].get_legend_handles_labels()
+    fig.legend(handles=list(dict(zip(labels, handles)).values()), loc="upper right",
+               bbox_to_anchor=(0.985, 0.985), ncol=4, frameon=False, fontsize=11)
+    return fig
 
 
 def _read_axis_error(path, baseline):
